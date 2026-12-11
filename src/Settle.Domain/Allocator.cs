@@ -10,11 +10,17 @@ public sealed record Allocation(int Member, long Minor);
 
 public static class Allocator
 {
+    // A correction can move a whole bill from one payer to another, so one
+    // revision may change a balance by twice the total. Half of long keeps that in range.
+    public const long MaxTotal = long.MaxValue / 2;
+
     // Percent inputs use basis points so a weight never depends on a rounded division.
     public static Allocation[] Split(Guid id, long total, SplitMode mode, IReadOnlyList<Portion> inputs)
     {
         if (total <= 0 || inputs.Count == 0)
             throw new ArgumentException("Enter an amount and choose at least one person.");
+        if (total > MaxTotal)
+            throw new ArgumentException("The amount is too large.");
         if (!Enum.IsDefined(mode) || inputs.Any(p => p.Value < 0) ||
             inputs.Select(p => p.Member).Distinct().Count() != inputs.Count)
             throw new ArgumentException("Check the split mode, people and amounts.");

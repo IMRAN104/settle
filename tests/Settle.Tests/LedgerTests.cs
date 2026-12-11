@@ -1,0 +1,80 @@
+using Settle.Domain;
+using Xunit;
+
+namespace Settle.Tests;
+
+public class LedgerTests
+{
+    private static LedgerEvent Bill(int revision, int payer, long total, params int[] people) =>
+        new(revision, DateTimeOffset.UnixEpoch, new(Guid.Empty, "Rent", payer, total, SplitMode.Equal,
+            people.Select(p => new Portion(p, 1)).ToArray()));
+
+    private static LedgerEvent WithId(LedgerEvent item, int id) =>
+        item with { Expense = item.Expense with { Id = new Guid(id, 0, 0, new byte[8]) } };
+
+    [Fact]
+    public void Renaming_an_expense_posts_nothing()
+    {
+        var first = Bill(1, 1, 300, 1, 2, 3);
+        var renamed = first with { Revision = 2, Expense = first.Expense with { Label = "House rent" } };
+        var ledger = new Ledger([1, 2, 3], [first, renamed]);
+        Assert.All(new[] { 1, 2, 3 }, m => Assert.All(ledger.Explain(m), e => Assert.Equal(1, e.Revision)));
+        Assert.Equal("House rent", ledger.Expenses.Single().Expense.Label);
+    }
+
+    [Fact]
+    public void Only_the_people_whose_share_changed_get_an_entry()
+    {
+        var first = new LedgerEvent(1, DateTimeOffset.UnixEpoch, new(Guid.Empty, "Rent", 1, 600, SplitMode.Exact,
+            [new(1, 100), new(2, 200), new(3, 300)]));
+        var edit = first with { Revision = 2, Expense = first.Expense with { Parts = [new(1, 100), new(2, 300), new(3, 200)] } };
+        var ledger = new Ledger([1, 2, 3], [first, edit]);
+        Assert.Single(ledger.Explain(1));
+        Assert.Equal(new long[] { -200, -100 }, ledger.Explain(2).Select(e => e.Change));
+        Assert.Equal(new long[] { -300, 100 }, ledger.Explain(3).Select(e => e.Change));
+    }
+
+    [Fact]
+    public void Paying_only_for_yourself_leaves_no_trace()
+    {
+        var ledger = new Ledger([1, 2], [Bill(1, 1, 500, 1)]);
+        Assert.Empty(ledger.Explain(1));
+        Assert.Empty(ledger.Explain(2));
+        Assert.Single(ledger.Expenses);
+    }
+
+    [Fact]
+    public void Revisions_must_follow_on_from_the_last_one()
+    {
+        Assert.Throws<ArgumentException>(() => new Ledger([1, 2], [Bill(2, 1, 100, 2)]));
+        Assert.Throws<ArgumentException>(() => new Ledger([1, 2], [Bill(1, 1, 100, 2), Bill(3, 2, 100, 1)]));
+    }
+
+    [Fact]
+    public void Moving_the_largest_bill_to_another_payer_stays_in_range()
+    {
+        var first = Bill(1, 1, Allocator.MaxTotal, 2);
+        var swap = Bill(2, 2, Allocator.MaxTotal, 1);
+        var ledger = new Ledger([1, 2], [first, swap]);
+        Assert.Equal(-Allocator.MaxTotal, ledger.Balances[1]);
+        Assert.Equal(-2 * Allocator.MaxTotal, ledger.Explain(1).Last().Change);
+        Assert.Throws<ArgumentException>(() => new Ledger([1, 2], [Bill(1, 1, Allocator.MaxTotal + 1, 2)]));
+    }
+
+    [Fact]
+    public void Expenses_keep_the_order_they_were_first_recorded()
+    {
+        var a = WithId(Bill(1, 1, 100, 2), 2);
+        var b = WithId(Bill(1, 2, 100, 1), 1);
+        var editA = a with { Revision = 2, Expense = a.Expense with { Total = 200 } };
+        var ledger = new Ledger([1, 2], [a, b, editA]);
+        Assert.Equal(new[] { a.Expense.Id, b.Expense.Id }, ledger.Expenses.Select(e => e.Expense.Id));
+        Assert.Equal(2, ledger.Expenses.First().Revision);
+    }
+
+    [Fact]
+    public void Duplicate_member_ids_are_rejected()
+    {
+        Assert.Throws<ArgumentException>(() => new Ledger([1, 1], []));
+    }
+}

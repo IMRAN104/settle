@@ -7,17 +7,23 @@ public sealed record Entry(Guid ExpenseId, int Revision, DateTimeOffset Recorded
 public sealed class Ledger
 {
     private readonly Dictionary<Guid, LedgerEvent> current = new();
-    private readonly Dictionary<int, long> balances;
+    private readonly List<Guid> order = new();
+    private readonly Dictionary<int, long> balances = new();
     private readonly List<Entry> entries = new();
 
     public IReadOnlyDictionary<int, long> Balances => balances;
-    public IEnumerable<LedgerEvent> Expenses => current.Values;
+    public IEnumerable<LedgerEvent> Expenses => order.Select(id => current[id]);
     public IEnumerable<Entry> Explain(int member) => entries.Where(e => e.Member == member);
 
     public Ledger(IEnumerable<int> members, IEnumerable<LedgerEvent> events)
     {
-        balances = members.ToDictionary(id => id, _ => 0L);
-        foreach (var item in events) Apply(item);
+        foreach (var member in members)
+        {
+            if (!balances.TryAdd(member, 0))
+                throw new ArgumentException("Each group member needs a different id.");
+        }
+        foreach (var item in events)
+            Apply(item);
     }
 
     private Dictionary<int, long> Net(Expense expense)
@@ -42,10 +48,14 @@ public sealed class Ledger
         var after = Net(expense);
         foreach (var member in before.Keys.Union(after.Keys))
         {
-            var delta = checked(after.GetValueOrDefault(member) - before.GetValueOrDefault(member));
+            var delta = after.GetValueOrDefault(member) - before.GetValueOrDefault(member);
+            if (delta == 0)
+                continue;
             balances[member] = checked(balances[member] + delta);
             entries.Add(new(expense.Id, item.Revision, item.RecordedAt, expense.Label, member, delta));
         }
+        if (previous is null)
+            order.Add(expense.Id);
         current[expense.Id] = item;
     }
 }

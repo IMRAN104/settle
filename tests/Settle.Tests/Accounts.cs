@@ -17,7 +17,7 @@ public class Accounts(ITestOutputHelper output)
         var random = new Random(574);
         for (var run = 0; run < 400; run++)
         {
-            var total = random.NextInt64(1, long.MaxValue);
+            var total = random.NextInt64(1, Allocator.MaxTotal + 1);
             var limit = mode == SplitMode.Exact ? total : mode == SplitMode.Percent ? 10000 : 100;
             var cuts = Enumerable.Range(0, random.Next(1, 12)).Select(_ => random.NextInt64(limit))
                 .Append(0).Append(limit).Order().ToArray();
@@ -89,7 +89,7 @@ public class Accounts(ITestOutputHelper output)
             Payer = 2, Parts = [new(1, 1)], Total = 1250 } };
         var ledger = new Ledger([1, 2, 3, 4], [initial, edit]);
         Assert.Equal(new long[] { 100000, -101250 }, ledger.Explain(1).Select(e => e.Change));
-        Assert.Equal(new long[] { -1250, 1250, 0, 0 }, ledger.Balances.Values);
+        Assert.Equal(new long[] { -1250, 1250, 0, 0 }, new[] { 1, 2, 3, 4 }.Select(m => ledger.Balances[m]));
         Assert.Throws<ArgumentException>(() => new Ledger([1, 2, 3, 4], [initial, edit, edit]));
     }
 
