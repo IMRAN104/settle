@@ -1,5 +1,5 @@
-@page "/groups/{Id:int}/new"
-@page "/groups/{Id:int}/edit/{ExpenseId:guid}"
+@page "/groups/{GroupId:int}/new"
+@page "/groups/{GroupId:int}/edit/{ExpenseId:guid}"
 @using System.Globalization
 @inject BookStore Store
 @inject NavigationManager Nav
@@ -7,7 +7,7 @@
 @if (book is null || missing) { <h1>Expense unavailable</h1> }
 else
 {
-    <a href="/groups/@Id">@book.House.Name</a>
+    <a href="/groups/@GroupId">@book.House.Name</a>
     <h1>@Title</h1>
     @if (revision > 1) { <p class="muted">Saving adds revision @revision to the ledger.</p> }
     <form @onsubmit="Save" @onsubmit:preventDefault>
@@ -32,7 +32,7 @@ else
 }
 
 @code {
-    [Parameter] public int Id { get; set; }
+    [Parameter] public int GroupId { get; set; }
     [Parameter] public Guid? ExpenseId { get; set; }
     GroupBook? book;
     string Title => ExpenseId.HasValue ? "Correct expense" : "Add expense";
@@ -40,7 +40,7 @@ else
     string label = "", amount = "";
     int payer, revision;
     bool missing, saving;
-    Guid id;
+    Guid expenseId;
     SplitMode mode;
     string? error;
     Person[] people = [];
@@ -61,13 +61,13 @@ else
 
     protected override async Task OnParametersSetAsync()
     {
-        book = await Store.Read(Id);
+        book = await Store.Read(GroupId);
         if (book is null) return;
         var last = book.Ledger.Expenses.SingleOrDefault(e => e.Expense.Id == ExpenseId);
         missing = ExpenseId.HasValue && last is null;
         var expense = last?.Expense;
         revision = (last?.Revision ?? 0) + 1;
-        id = ExpenseId ?? Guid.NewGuid();
+        expenseId = ExpenseId ?? Guid.NewGuid();
         label = expense?.Label ?? "";
         amount = expense is null ? "" : Money.Format(expense.Total);
         payer = expense?.Payer ?? 1;
@@ -105,9 +105,9 @@ else
         try
         {
             var parts = people.Where(p => p.Included).Select(p => new Portion(p.Id, Weight(p))).ToArray();
-            var expense = new Expense(id, label.Trim(), payer, Money.Parse(amount), mode, parts);
-            await Store.Append(Id, new(revision, DateTimeOffset.UtcNow, expense));
-            Nav.NavigateTo($"/groups/{Id}");
+            var expense = new Expense(expenseId, label.Trim(), payer, Money.Parse(amount), mode, parts);
+            await Store.Append(GroupId, new(revision, DateTimeOffset.UtcNow, expense));
+            Nav.NavigateTo($"/groups/{GroupId}");
         }
         catch (ArgumentException ex) { error = ex.Message; }
         catch (EditConflictException ex) { error = ex.Message; }
