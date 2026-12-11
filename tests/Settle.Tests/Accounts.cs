@@ -6,6 +6,15 @@ namespace Settle.Tests;
 
 public class Accounts
 {
+    // Splits limit into count positive pieces at random cut points.
+    private static long[] Pieces(Random random, long limit, int count)
+    {
+        var cuts = new SortedSet<long> { 0, limit };
+        while (cuts.Count <= Math.Min(count, limit))
+            cuts.Add(random.NextInt64(1, limit));
+        return cuts.Zip(cuts.Skip(1), (a, b) => b - a).ToArray();
+    }
+
     [Theory]
     [InlineData(SplitMode.Equal)]
     [InlineData(SplitMode.Shares)]
@@ -17,19 +26,18 @@ public class Accounts
         for (var run = 0; run < 400; run++)
         {
             var total = random.NextInt64(1, Allocator.MaxTotal + 1);
-            var limit = mode == SplitMode.Exact ? total : mode == SplitMode.Percent ? 10000 : 100;
-            var cuts = new SortedSet<long> { 0, limit };
-            var count = Math.Min(random.Next(1, 12), limit);
-            while (cuts.Count <= count)
-                cuts.Add(random.NextInt64(1, limit));
-            var parts = cuts.Zip(cuts.Skip(1), (a, b) => b - a)
+            var limit = mode switch { SplitMode.Exact => total, SplitMode.Percent => 10000, _ => long.MaxValue };
+            var parts = Pieces(random, limit, random.Next(1, 12))
                 .Select((weight, i) => new Portion(i, weight)).ToArray();
             var id = new Guid(run, 0, 0, new byte[8]);
             var result = Allocator.Split(id, total, mode, parts);
             Assert.Equal(total, result.Sum(p => p.Minor));
             Assert.All(result, p => Assert.True(p.Minor >= 0));
-            Assert.Equal(result, Allocator.Split(id, total, mode, parts.Reverse().ToArray()));
-            if (mode == SplitMode.Exact) Assert.Equal(parts.Select(p => p.Value), result.Select(p => p.Minor));
+            var shuffled = parts.ToArray();
+            random.Shuffle(shuffled);
+            Assert.Equal(result, Allocator.Split(id, total, mode, shuffled));
+            if (mode == SplitMode.Exact)
+                Assert.Equal(parts.Select(p => p.Value), result.Select(p => p.Minor));
         }
     }
 
@@ -47,22 +55,49 @@ public class Accounts
         Assert.Equal(long.MaxValue, Money.Parse(Money.Format(long.MaxValue)));
     }
 
+    private static Expense RandomExpense(Random random, Guid id, int[] members)
+    {
+        var mode = (SplitMode)random.Next(4);
+        var total = random.NextInt64(1000, 900000);
+        var sharing = members.ToArray();
+        random.Shuffle(sharing);
+        sharing = sharing[..random.Next(1, sharing.Length + 1)];
+        var weights = mode switch
+        {
+            SplitMode.Equal => sharing.Select(_ => 1L).ToArray(),
+            SplitMode.Shares => sharing.Select(_ => random.NextInt64(1, 10)).ToArray(),
+            SplitMode.Percent => Pieces(random, 10000, sharing.Length),
+            _ => Pieces(random, total, sharing.Length)
+        };
+        var parts = sharing.Zip(weights, (m, w) => new Portion(m, w)).ToArray();
+        return new(id, "Bill", members[random.Next(members.Length)], total, mode, parts);
+    }
+
     [Fact]
     public void Random_ledgers_and_plans_clear_to_zero()
     {
         var random = new Random(942);
+        var modes = new HashSet<SplitMode>();
         for (var run = 0; run < 200; run++)
         {
             var members = Enumerable.Range(1, random.Next(2, 12)).ToArray();
             var events = members.Select(m => new LedgerEvent(1, DateTimeOffset.UnixEpoch,
-                new(new Guid(m, 0, 0, new byte[8]), "Rent", m, random.Next(1, 9000), SplitMode.Shares,
-                    members.Select(i => new Portion(i, random.Next(1, 10))).ToArray()))).ToList();
-            var first = events[0];
-            events.Add(first with { Revision = 2, Expense = first.Expense with { Payer = members[^1] } });
+                RandomExpense(random, new Guid(m, 0, 0, new byte[8]), members))).ToList();
+            var latest = events.ToDictionary(e => e.Expense.Id, e => e.Revision);
+            for (var edit = random.Next(1, 6); edit > 0; edit--)
+            {
+                var id = events[random.Next(members.Length)].Expense.Id;
+                events.Add(new(++latest[id], DateTimeOffset.UnixEpoch, RandomExpense(random, id, members)));
+            }
+            modes.UnionWith(events.Select(e => e.Expense.Mode));
+
             var ledger = new Ledger(members, events);
             Assert.Equal(0L, ledger.Balances.Values.Sum());
             foreach (var member in members)
                 Assert.Equal(ledger.Balances[member], ledger.Explain(member).Sum(e => e.Change));
+            var fresh = new Ledger(members, ledger.Expenses.Select(e => e with { Revision = 1 }));
+            Assert.Equal(fresh.Balances, ledger.Balances);
+
             var plan = Planner.Plan(ledger.Balances);
             Assert.True(plan.Length <= Planner.Plan(ledger.Balances, false).Length);
             var remaining = ledger.Balances.ToDictionary();
@@ -74,6 +109,7 @@ public class Accounts
             }
             Assert.All(remaining.Values, value => Assert.Equal(0L, value));
         }
+        Assert.Equal(4, modes.Count);
     }
 
     [Fact]
