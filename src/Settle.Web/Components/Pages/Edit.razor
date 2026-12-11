@@ -1,5 +1,6 @@
 @page "/groups/{Id:int}/new"
 @page "/groups/{Id:int}/edit/{ExpenseId:guid}"
+@using System.Globalization
 @inject BookStore Store
 @inject NavigationManager Nav
 <PageTitle>@Title | Settle</PageTitle>
@@ -79,7 +80,8 @@ else
             var part = expense.Parts.SingleOrDefault(p => p.Member == person.Id);
             person.Included = part is not null;
             person.Value = mode is SplitMode.Exact or SplitMode.Percent
-                ? Money.Format(part?.Value ?? 0) : (part?.Value ?? 1).ToString();
+                ? (part is null ? "" : Money.Format(part.Value))
+                : (part?.Value ?? 1).ToString(CultureInfo.InvariantCulture);
         }
     }
 
@@ -91,7 +93,7 @@ else
     long Weight(Person person) => mode switch
     {
         SplitMode.Equal => 1,
-        SplitMode.Shares => long.TryParse(person.Value, out var n) && n > 0 ? n
+        SplitMode.Shares => long.TryParse(person.Value.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n > 0 ? n
             : throw new ArgumentException("Each share count must be a positive whole number."),
         _ => Money.Parse(person.Value)
     };

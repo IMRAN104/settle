@@ -19,8 +19,10 @@ public class Accounts(ITestOutputHelper output)
         {
             var total = random.NextInt64(1, Allocator.MaxTotal + 1);
             var limit = mode == SplitMode.Exact ? total : mode == SplitMode.Percent ? 10000 : 100;
-            var cuts = Enumerable.Range(0, random.Next(1, 12)).Select(_ => random.NextInt64(limit))
-                .Append(0).Append(limit).Order().ToArray();
+            var cuts = new SortedSet<long> { 0, limit };
+            var count = Math.Min(random.Next(1, 12), limit);
+            while (cuts.Count <= count)
+                cuts.Add(random.NextInt64(1, limit));
             var parts = cuts.Zip(cuts.Skip(1), (a, b) => b - a)
                 .Select((weight, i) => new Portion(i, weight)).ToArray();
             var id = new Guid(run, 0, 0, new byte[8]);
@@ -38,7 +40,11 @@ public class Accounts(ITestOutputHelper output)
         foreach (var mode in new[] { SplitMode.Exact, SplitMode.Percent })
             Assert.Throws<ArgumentException>(() => Allocator.Split(Guid.Empty, 200, mode, [new(1, 100)]));
         Assert.Throws<ArgumentException>(() => Allocator.Split(Guid.Empty, 1, SplitMode.Equal, [new(1, 1), new(1, 1)]));
+        Assert.Throws<ArgumentException>(() => Allocator.Split(Guid.Empty, 100, SplitMode.Shares, [new(1, 1), new(2, 0)]));
+        Assert.Throws<ArgumentException>(() => Allocator.Split(Guid.Empty, 100, SplitMode.Exact, [new(1, 100), new(2, 0)]));
         Assert.Throws<ArgumentException>(() => Money.Parse("0.001"));
+        Assert.Throws<ArgumentException>(() => Money.Parse("0.00"));
+        Assert.Throws<ArgumentNullException>(() => Money.Parse(null!));
         Assert.Equal(long.MaxValue, Money.Parse(Money.Format(long.MaxValue)));
     }
 

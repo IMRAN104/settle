@@ -24,13 +24,17 @@ public static class Allocator
         if (!Enum.IsDefined(mode) || inputs.Any(p => p.Value < 0) ||
             inputs.Select(p => p.Member).Distinct().Count() != inputs.Count)
             throw new ArgumentException("Check the split mode, people and amounts.");
+        if (mode != SplitMode.Equal && inputs.Any(p => p.Value == 0))
+            throw new ArgumentException("Give everyone sharing the expense a portion above zero, or leave them out.");
 
         var weights = inputs.Select(p => mode == SplitMode.Equal ? 1L : p.Value).ToArray();
         var sum = weights.Aggregate((Int128)0, (s, n) => s + n);
-        if (sum == 0 || (mode == SplitMode.Exact && sum != total))
+        if (mode == SplitMode.Exact && sum != total)
             throw new ArgumentException("The split must account for the full amount.");
         if (mode == SplitMode.Percent && sum != 10000)
             throw new ArgumentException("Percentages must add up to 100.00.");
+        if (mode == SplitMode.Exact)
+            return inputs.Select(p => new Allocation(p.Member, p.Value)).OrderBy(p => p.Member).ToArray();
 
         var rows = inputs.Select((p, i) =>
         {
