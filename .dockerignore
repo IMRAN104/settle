@@ -1,0 +1,7 @@
+**
+!Directory.Build.props
+!src/
+!src/**
+**/bin/
+**/obj/
+**/*.db*
