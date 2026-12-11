@@ -43,7 +43,7 @@ Count one IOU each time someone owes another person part of a bill. Each expense
 | Nabil | Imran | 266.67 |
 | Nabil | Rafi | 66.66 |
 
-Click **Rafi** in the balances table to see the bazar debit, the electricity credit and the gas debit behind Tk 66.66. To try an edit, open **Friday bazar**, change its amount and save the correction. Return to Rafi's balance to see the original charge and the new adjustment. The two Mirpur demo tests use the same seed records as the app.
+Click **Rafi** in the balances table to see the bazar debit, the electricity credit and the gas debit behind Tk 66.66. To try an edit, open **Friday bazar**, change its amount to Tk 1003.00 and save the correction. Return to Rafi's balance to see the original charge and the new adjustment. The two Mirpur demo tests use the same seed records as the app.
 
 ## How it works
 
@@ -64,7 +64,7 @@ flowchart LR
 
 ## Design choices and limits
 
-Money lives in signed 64-bit minor units. A single expense is capped at half the 64-bit range, so a correction that moves a whole bill to another payer still fits. Allocation uses wider integer products so multiplying a large amount by a weight cannot overflow before division. Seeded randomized tests cover all split modes, replay several corrections per expense and apply the proposed transfers. Integration tests run the store against a temporary SQLite file, including concurrent edits of one expense. A separate zero-sum partition calculation checks the exact planner on small random groups.
+Money lives in signed 64-bit minor units. A single expense is capped at half the 64-bit range, so a correction that moves a whole bill to another payer still fits. Allocation uses wider integer products so multiplying a large amount by a weight cannot overflow before division. Seeded randomized tests cover all split modes, replay corrections across the ledger and apply the proposed transfers. Integration tests run the store against a temporary SQLite file, including concurrent edits of one expense. A separate zero-sum partition calculation checks the exact planner on small random groups.
 
 The domain project has no database or web dependencies. The Blazor Interactive Server app replays one group's SQLite events when it opens the book. That keeps the audit path short, at the cost of reading more rows as the history grows. The settlement plan is only a suggestion; Settle does not move money or record bank payments.
 
