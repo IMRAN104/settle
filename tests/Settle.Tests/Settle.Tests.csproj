@@ -3,6 +3,7 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../src/Settle.Web/Data/Mirpur.cs" Link="Mirpur.cs" />
     <ProjectReference Include="../../src/Settle.Domain/Settle.Domain.csproj" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.8.0" />
     <PackageReference Include="xunit" Version="2.9.3" />

@@ -1,0 +1,115 @@
+using Settle.Domain;
+using Settle.Web.Data;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace Settle.Tests;
+
+public class Accounts(ITestOutputHelper output)
+{
+    [Theory]
+    [InlineData(SplitMode.Equal)]
+    [InlineData(SplitMode.Shares)]
+    [InlineData(SplitMode.Percent)]
+    [InlineData(SplitMode.Exact)]
+    public void Every_poisha_has_a_home(SplitMode mode)
+    {
+        var random = new Random(574);
+        for (var run = 0; run < 400; run++)
+        {
+            var total = random.NextInt64(1, long.MaxValue);
+            var limit = mode == SplitMode.Exact ? total : mode == SplitMode.Percent ? 10000 : 100;
+            var cuts = Enumerable.Range(0, random.Next(1, 12)).Select(_ => random.NextInt64(limit))
+                .Append(0).Append(limit).Order().ToArray();
+            var parts = cuts.Zip(cuts.Skip(1), (a, b) => b - a)
+                .Select((weight, i) => new Portion(i, weight)).ToArray();
+            var id = new Guid(run, 0, 0, new byte[8]);
+            var result = Allocator.Split(id, total, mode, parts);
+            Assert.Equal(total, result.Sum(p => p.Minor));
+            Assert.All(result, p => Assert.True(p.Minor >= 0));
+            Assert.Equal(result, Allocator.Split(id, total, mode, parts.Reverse().ToArray()));
+            if (mode == SplitMode.Exact) Assert.Equal(parts.Select(p => p.Value), result.Select(p => p.Minor));
+        }
+    }
+
+    [Fact]
+    public void Invalid_totals_and_repeated_members_are_rejected()
+    {
+        foreach (var mode in new[] { SplitMode.Exact, SplitMode.Percent })
+            Assert.Throws<ArgumentException>(() => Allocator.Split(Guid.Empty, 200, mode, [new(1, 100)]));
+        Assert.Throws<ArgumentException>(() => Allocator.Split(Guid.Empty, 1, SplitMode.Equal, [new(1, 1), new(1, 1)]));
+        Assert.Throws<ArgumentException>(() => Money.Parse("0.001"));
+        Assert.Equal(long.MaxValue, Money.Parse(Money.Format(long.MaxValue)));
+    }
+
+    [Fact]
+    public void Random_ledgers_and_plans_clear_to_zero()
+    {
+        var random = new Random(942);
+        for (var run = 0; run < 200; run++)
+        {
+            var members = Enumerable.Range(1, random.Next(2, 12)).ToArray();
+            var events = members.Select(m => new LedgerEvent(1, DateTimeOffset.UnixEpoch,
+                new(new Guid(m, 0, 0, new byte[8]), "Rent", m, random.Next(1, 9000), SplitMode.Shares,
+                    members.Select(i => new Portion(i, random.Next(1, 10))).ToArray()))).ToList();
+            var first = events[0];
+            events.Add(first with { Revision = 2, Expense = first.Expense with { Payer = members[^1] } });
+            var ledger = new Ledger(members, events);
+            Assert.Equal(0L, ledger.Balances.Values.Sum());
+            foreach (var member in members)
+                Assert.Equal(ledger.Balances[member], ledger.Explain(member).Sum(e => e.Change));
+            var plan = Planner.Plan(ledger.Balances);
+            Assert.True(plan.Length <= Planner.Plan(ledger.Balances, false).Length);
+            var remaining = ledger.Balances.ToDictionary();
+            foreach (var t in plan)
+            {
+                Assert.True(t.Minor > 0);
+                remaining[t.From] += t.Minor;
+                remaining[t.To] -= t.Minor;
+            }
+            Assert.All(remaining.Values, value => Assert.Equal(0L, value));
+        }
+    }
+
+    [Fact]
+    public void Search_can_beat_the_largest_pair_first()
+    {
+        long[] amounts = [-8, -7, -5, 12, 8];
+        var balances = amounts.Select((n, i) => (i, n)).ToDictionary(p => p.i, p => p.n);
+        Assert.Equal(3, Planner.Plan(balances).Length);
+        // Greedy first pays 8 toward 12, leaving no matching pair.
+        Assert.Equal(4, Planner.Plan(balances, false).Length);
+    }
+
+    [Fact]
+    public void Correction_replaces_the_effect_and_keeps_the_first_entry()
+    {
+        var initial = Mirpur.OpeningEvents().First();
+        var edit = initial with { Revision = 2, Expense = initial.Expense with {
+            Payer = 2, Parts = [new(1, 1)], Total = 1250 } };
+        var ledger = new Ledger([1, 2, 3, 4], [initial, edit]);
+        Assert.Equal(new long[] { 100000, -101250 }, ledger.Explain(1).Select(e => e.Change));
+        Assert.Equal(new long[] { -1250, 1250, 0, 0 }, ledger.Balances.Values);
+        Assert.Throws<ArgumentException>(() => new Ledger([1, 2, 3, 4], [initial, edit, edit]));
+    }
+
+    [Fact]
+    public void Mirpur_bazar_keeps_the_last_poisha()
+    {
+        var bill = Mirpur.OpeningEvents().First().Expense;
+        var splits = Allocator.Split(bill.Id, bill.Total, bill.Mode, bill.Parts);
+        Assert.Equal(new long[] { 33333, 33333, 33334 }, splits.Select(p => p.Minor).Order());
+        foreach (var p in splits) output.WriteLine($"{Mirpur.Members[p.Member - 1]} {Money.Format(p.Minor)}");
+    }
+
+    [Fact]
+    public void Nine_household_ious_clear_in_three_transfers()
+    {
+        var ledger = new Ledger([1, 2, 3, 4], Mirpur.OpeningEvents());
+        Assert.Equal(9, ledger.Expenses.Sum(e => e.Expense.Parts.Count(p => p.Member != e.Expense.Payer)));
+        var plan = Planner.Plan(ledger.Balances);
+        Assert.Equal(3, plan.Length);
+        foreach (var p in ledger.Balances) output.WriteLine($"{Mirpur.Members[p.Key - 1]} {Money.Format(p.Value)}");
+        foreach (var p in plan) output.WriteLine($"{Mirpur.Members[p.From - 1]} pays {Mirpur.Members[p.To - 1]} {Money.Format(p.Minor)}");
+    }
+}
