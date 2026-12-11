@@ -1,0 +1,75 @@
+# Settle
+
+A group expense book that accounts for every poisha and shows how to settle the balance.
+
+[![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
+[![.NET 8](https://img.shields.io/badge/.NET-8-334e43)](https://dotnet.microsoft.com/download/dotnet/8.0)
+[![MIT license](https://img.shields.io/badge/license-MIT-78735e)](LICENSE)
+
+In Bangladesh, people in shared bachelor mess houses often keep the rent, bazar and bills in a notebook or a WhatsApp thread. At the end of the month someone adds it all up, and there is usually an argument over a few taka. Even a bill for Tk 100 gives you a problem. Write down Tk 33.33 against each of three names and the book accounts for Tk 99.99.
+
+I built Settle so I could answer two questions at the end of the month. Where did my number come from? Who do I need to pay? Each expense accounts for its full amount, each correction leaves the old entry in place, and a small household gets the fewest transfers needed to settle up.
+
+## Run locally
+
+Install the .NET 8 SDK. From the directory containing `Settle.sln`, run these commands.
+
+```sh
+dotnet restore
+dotnet build --no-restore
+dotnet test --no-build
+dotnet run --project src/Settle.Web --no-build -- --urls http://localhost:5080
+```
+
+Open [Settle on localhost](http://localhost:5080). On the first run, the app creates a SQLite file and fills **Mirpur Mess** with four members and their opening expenses. Later runs open the same book. To keep the database elsewhere, set `ConnectionStrings__Settle` to a SQLite connection string such as `Data Source=/data/settle.db`.
+
+For Docker, run `docker compose up --build` and open the same address. The Compose file runs one web container and keeps SQLite in the `ledger` volume.
+
+## Follow the Mirpur book
+
+Open **Mirpur Mess**, find **Friday bazar** and expand its split. Imran paid Tk 1000.00 for Rafi, Nabil and Hasan. The initial division gives each person Tk 333.33. The expense's tie-break gives the last poisha to Rafi.
+
+| Expense | Paid by | People sharing | What each owes |
+| --- | --- | --- | --- |
+| Friday bazar | Imran | Rafi, Nabil, Hasan | Tk 333.34, 333.33, 333.33 |
+| Electricity | Rafi | All four | Tk 150.00 each |
+| Cooking gas | Nabil | All four | Tk 50.00 each |
+
+Count one IOU each time someone owes another person part of a bill. Each expense above has three such shares, giving nine IOUs. After netting them, Imran is owed Tk 800.00 and Rafi Tk 66.66. Nabil owes Tk 333.33 and Hasan Tk 533.33. The plan clears all four accounts.
+
+| From | To | Taka |
+| --- | --- | ---: |
+| Hasan | Imran | 533.33 |
+| Nabil | Imran | 266.67 |
+| Nabil | Rafi | 66.66 |
+
+Click **Rafi** in the balances table to see the bazar debit, the electricity credit and the gas debit behind Tk 66.66. To try an edit, open **Friday bazar**, change its amount and save the correction. Return to Rafi's balance to see the original charge and the new adjustment. The two Mirpur demo tests use the same seed records as the app.
+
+## How it works
+
+```mermaid
+flowchart LR
+    Form[Expense or correction] --> Event[(SQLite ledger)]
+    Event --> Split[Allocate each revision]
+    Split --> Delta[Post the change per member]
+    Delta --> Balance[Member balances]
+    Delta --> History[Balance history]
+    Balance --> Plan[Settlement plan]
+```
+
+1. Record a payer, an amount and the people sharing it. Choose equal parts, whole-number shares, exact taka amounts or percentages. The payer can cover a bill without taking a share.
+2. The allocator divides integer minor units by the total weight, rounds each share down and awards spare units in order of largest remainder. A hash of the expense ID and member ID breaks equal remainders consistently across edits and input orderings. Percentages use hundredths of a percent. Exact amounts must already sum to the bill.
+3. The ledger credits the payer and debits the people sharing the bill. An edit appends a full revision. On replay, only the change from the previous revision affects each balance. A transaction checks the expected revision so two edits of the same entry cannot silently replace each other.
+4. The planner matches the largest debtor with the largest creditor to get a working plan. For groups of eight people or fewer, it also searches other matches and keeps the shortest plan. The true minimum is NP-hard in general. Larger groups get a greedy plan that clears every balance and can take extra transfers.
+
+## Design choices and limits
+
+Money lives in signed 64-bit minor units. Allocation uses wider integer products so multiplying a large amount by a weight cannot overflow before division. The property tests exercise all split modes, replay corrections and apply the proposed transfers. A separate zero-sum partition calculation checks the exact planner on small random groups.
+
+The domain project has no database or web dependencies. The Blazor Interactive Server app replays one group's SQLite events when it opens the book. That keeps the audit path short, at the cost of reading more rows as the history grows. Settlement is a suggested plan. It does not move money or record bank payments.
+
+I left out auth, multiple currencies and FX, receipt OCR, notifications and a mobile app. This version assumes a trusted household, one currency and a shared book in the browser. The idea is familiar. What I wanted to get right was the arithmetic, the tests behind it and the trail from a balance back to a bill.
+
+## License
+
+Settle is available under the [MIT license](LICENSE).
