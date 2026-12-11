@@ -1,0 +1,50 @@
+@page "/groups/{Id:int}"
+@inject BookStore Store
+<PageTitle>@(book?.House.Name ?? "Group") | Settle</PageTitle>
+@if (book is null) { <h1>Group unavailable</h1> }
+else
+{
+    <div class="heading"><h1>@book.House.Name</h1><a class="button" href="/groups/@Id/new">Add expense</a></div>
+    <p class="muted">@string.Join(" · ", book.House.People)</p>
+    <section><h2>Expenses</h2>
+    @if (!book.Ledger.Expenses.Any()) { <p>No expenses recorded yet.</p> }
+    else
+    {
+        <div class="scroll"><table><thead><tr><th>Expense</th><th>Paid by</th><th class="num">Taka</th><th>Split</th></tr></thead>
+        <tbody>@foreach (var e in book.Ledger.Expenses.Reverse())
+        {
+            <tr><td><a href="/groups/@Id/edit/@e.Expense.Id">@e.Expense.Label</a><small>Revision @e.Revision</small></td>
+            <td>@book.Name(e.Expense.Payer)</td><td class="num">@Money.Format(e.Expense.Total)</td>
+            <td><details><summary>@e.Expense.Mode</summary>
+            @foreach (var a in Allocator.Split(e.Expense.Id, e.Expense.Total, e.Expense.Mode, e.Expense.Parts))
+            { <small>@book.Name(a.Member) @Money.Format(a.Minor)</small> }
+            </details></td></tr>
+        }</tbody></table></div>
+    }</section>
+    <div class="columns"><section><h2>Member balances</h2>
+        <p class="muted">Positive balances are owed money.</p>
+        <table><thead><tr><th>Member</th><th class="num">Taka</th></tr></thead><tbody>
+        @foreach (var member in book.Members)
+        { <tr><td><a href="/groups/@Id/balances/@member">@book.Name(member)</a></td><td class="num">@Money.Format(book.Ledger.Balances[member])</td></tr> }
+        </tbody></table></section>
+        <section><h2>Settle up</h2>
+        <p class="muted">@(book.House.People.Length <= 8 ? "Fewest transfers for this group." : "Largest balances matched first.")</p>
+        @if (plan.Length == 0) { <p>Everyone is settled.</p> }
+        else
+        {
+            <table><thead><tr><th>From</th><th>To</th><th class="num">Taka</th></tr></thead><tbody>
+            @foreach (var t in plan)
+            { <tr><td>@book.Name(t.From)</td><td>@book.Name(t.To)</td><td class="num">@Money.Format(t.Minor)</td></tr> }
+            </tbody></table>
+        }</section></div>
+}
+@code {
+    [Parameter] public int Id { get; set; }
+    GroupBook? book;
+    Transfer[] plan = [];
+    protected override async Task OnParametersSetAsync()
+    {
+        book = await Store.Read(Id);
+        plan = book is null ? [] : Planner.Plan(book.Ledger.Balances);
+    }
+}

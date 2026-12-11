@@ -1,0 +1,32 @@
+@page "/"
+@inject BookStore Store
+@inject NavigationManager Nav
+<PageTitle>Group books | Settle</PageTitle>
+<h1>Group books</h1>
+@if (houses is not null)
+{
+    <ul class="books">
+        @foreach (var house in houses)
+        {
+            <li><a href="/groups/@house.Id">@house.Name</a><small>@string.Join(", ", house.People)</small></li>
+        }
+    </ul>
+}
+<section><h2>Start a group</h2>
+<form @onsubmit="Create" @onsubmit:preventDefault>
+    <label>Group name<input @bind="name" required /></label>
+    <label>Members, separated by commas<input @bind="roster" required /></label>
+    @if (error is not null) { <p role="alert">@error</p> }
+    <button>Create group</button>
+</form></section>
+@code {
+    List<House>? houses;
+    string name = "", roster = "";
+    string? error;
+    protected override async Task OnInitializedAsync() => houses = await Store.List();
+    async Task Create()
+    {
+        try { Nav.NavigateTo($"/groups/{await Store.Create(name, roster)}"); }
+        catch (ArgumentException ex) { error = ex.Message; }
+    }
+}

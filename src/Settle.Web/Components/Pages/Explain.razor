@@ -1,0 +1,22 @@
+@page "/groups/{Id:int}/balances/{Member:int}"
+@inject BookStore Store
+<PageTitle>Balance history | Settle</PageTitle>
+@if (book is null || !book.Ledger.Balances.ContainsKey(Member)) { <h1>Member unavailable</h1> }
+else
+{
+    <a href="/groups/@Id">@book.House.Name</a>
+    <h1>@book.Name(Member)'s balance</h1>
+    <p class="amount">Tk @Money.Format(book.Ledger.Balances[Member])</p>
+    <section><h2>Ledger entries</h2>
+    <p class="muted">Each change adds to the balance. A correction posts the difference from the previous revision.</p>
+    <div class="scroll"><table><thead><tr><th>Recorded (UTC)</th><th>Expense</th><th>Revision</th><th class="num">Change in Tk</th></tr></thead>
+    <tbody>@foreach (var e in book.Ledger.Explain(Member))
+    { <tr><td>@e.RecordedAt.UtcDateTime.ToString("yyyy-MM-dd HH:mm")</td><td>@e.Label</td><td>@e.Revision</td><td class="num">@Money.Format(e.Change)</td></tr> }
+    </tbody></table></div></section>
+}
+@code {
+    [Parameter] public int Id { get; set; }
+    [Parameter] public int Member { get; set; }
+    GroupBook? book;
+    protected override async Task OnParametersSetAsync() => book = await Store.Read(Id);
+}
