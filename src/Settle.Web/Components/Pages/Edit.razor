@@ -1,0 +1,114 @@
+@page "/groups/{Id:int}/new"
+@page "/groups/{Id:int}/edit/{ExpenseId:guid}"
+@inject BookStore Store
+@inject NavigationManager Nav
+<PageTitle>@Title | Settle</PageTitle>
+@if (book is null || missing) { <h1>Expense unavailable</h1> }
+else
+{
+    <a href="/groups/@Id">@book.House.Name</a>
+    <h1>@Title</h1>
+    @if (revision > 1) { <p class="muted">Saving adds revision @revision to the ledger.</p> }
+    <form @onsubmit="Save" @onsubmit:preventDefault>
+        <label>What was it for?<input @bind="label" required /></label>
+        <div class="pair"><label>Amount in taka<input inputmode="decimal" @bind="amount" required /></label>
+        <label>Paid by<select @bind="payer">@foreach (var member in book.Members)
+            { <option value="@member">@book.Name(member)</option> }</select></label></div>
+        <label>Split by<select @bind="mode" @bind:after="ResetValues">
+            @foreach (var option in Enum.GetValues<SplitMode>()) { <option value="@option">@option</option> }
+        </select></label>
+        <fieldset><legend>People sharing this expense</legend>
+        @foreach (var person in people)
+        {
+            <div class="portion"><label><input type="checkbox" @bind="person.Included" /> @book.Name(person.Id)</label>
+            @if (mode != SplitMode.Equal && person.Included)
+            { <label>@Unit<input inputmode="decimal" aria-label="@($"{book.Name(person.Id)} {Unit}")" @bind="person.Value" required /></label> }
+            </div>
+        }</fieldset>
+        @if (error is not null) { <p role="alert">@error</p> }
+        <button disabled="@saving">@(revision == 1 ? "Record expense" : "Save correction")</button>
+    </form>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+    [Parameter] public Guid? ExpenseId { get; set; }
+    GroupBook? book;
+    string Title => ExpenseId.HasValue ? "Correct expense" : "Add expense";
+    string Unit => mode switch { SplitMode.Shares => "Shares", SplitMode.Exact => "Taka", _ => "Percent" };
+    string label = "", amount = "";
+    int payer, revision;
+    bool missing, saving;
+    Guid id;
+    SplitMode mode;
+    string? error;
+    Person[] people = [];
+
+    sealed class Person(int id)
+    {
+        public int Id { get; } = id;
+        public bool Included { get; set; } = true;
+        public string Value { get; set; } = "1";
+    }
+
+    // Both routes share this component. Clear an edit id omitted by the new route.
+    public override Task SetParametersAsync(ParameterView parameters)
+    {
+        ExpenseId = null;
+        return base.SetParametersAsync(parameters);
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        book = await Store.Read(Id);
+        if (book is null) return;
+        var last = book.Ledger.Expenses.SingleOrDefault(e => e.Expense.Id == ExpenseId);
+        missing = ExpenseId.HasValue && last is null;
+        var expense = last?.Expense;
+        revision = (last?.Revision ?? 0) + 1;
+        id = ExpenseId ?? Guid.NewGuid();
+        label = expense?.Label ?? "";
+        amount = expense is null ? "" : Money.Format(expense.Total);
+        payer = expense?.Payer ?? 1;
+        mode = expense?.Mode ?? SplitMode.Equal;
+        error = null;
+        people = book.Members.Select(i => new Person(i)).ToArray();
+        if (expense is null) return;
+        foreach (var person in people)
+        {
+            var part = expense.Parts.SingleOrDefault(p => p.Member == person.Id);
+            person.Included = part is not null;
+            person.Value = mode is SplitMode.Exact or SplitMode.Percent
+                ? Money.Format(part?.Value ?? 0) : (part?.Value ?? 1).ToString();
+        }
+    }
+
+    void ResetValues()
+    {
+        foreach (var person in people) person.Value = mode == SplitMode.Shares ? "1" : "";
+    }
+
+    long Weight(Person person) => mode switch
+    {
+        SplitMode.Equal => 1,
+        SplitMode.Shares => long.TryParse(person.Value, out var n) && n > 0 ? n
+            : throw new ArgumentException("Each share count must be a positive whole number."),
+        _ => Money.Parse(person.Value)
+    };
+
+    async Task Save()
+    {
+        if (saving) return;
+        saving = true;
+        try
+        {
+            var parts = people.Where(p => p.Included).Select(p => new Portion(p.Id, Weight(p))).ToArray();
+            var expense = new Expense(id, label.Trim(), payer, Money.Parse(amount), mode, parts);
+            await Store.Append(Id, new(revision, DateTimeOffset.UtcNow, expense));
+            Nav.NavigateTo($"/groups/{Id}");
+        }
+        catch (ArgumentException ex) { error = ex.Message; }
+        catch (OverflowException) { error = "This entry would take a ledger amount outside the supported range."; }
+        finally { saving = false; }
+    }
+}
