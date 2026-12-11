@@ -1,0 +1,27 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Settle.Domain", "src/Settle.Domain/Settle.Domain.csproj", "{F92A3230-792C-49DC-818B-6CD88B10182E}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Settle.Web", "src/Settle.Web/Settle.Web.csproj", "{B40ED92F-D9D5-4643-845A-6C55B0B262A9}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Settle.Tests", "tests/Settle.Tests/Settle.Tests.csproj", "{D8B7B78D-C18D-4305-9291-0EB69D3A252B}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{F92A3230-792C-49DC-818B-6CD88B10182E}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{F92A3230-792C-49DC-818B-6CD88B10182E}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{F92A3230-792C-49DC-818B-6CD88B10182E}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{F92A3230-792C-49DC-818B-6CD88B10182E}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B40ED92F-D9D5-4643-845A-6C55B0B262A9}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B40ED92F-D9D5-4643-845A-6C55B0B262A9}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B40ED92F-D9D5-4643-845A-6C55B0B262A9}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B40ED92F-D9D5-4643-845A-6C55B0B262A9}.Release|Any CPU.Build.0 = Release|Any CPU
+		{D8B7B78D-C18D-4305-9291-0EB69D3A252B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D8B7B78D-C18D-4305-9291-0EB69D3A252B}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{D8B7B78D-C18D-4305-9291-0EB69D3A252B}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{D8B7B78D-C18D-4305-9291-0EB69D3A252B}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal
