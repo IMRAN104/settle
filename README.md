@@ -58,17 +58,17 @@ flowchart LR
 ```
 
 1. Record a payer, an amount and the people sharing it. Choose equal parts, whole-number shares, exact taka amounts or percentages. The payer can cover a bill without taking a share.
-2. The allocator divides integer minor units by the total weight, rounds each share down and awards spare units in order of largest remainder. A hash of the expense ID and member ID breaks equal remainders consistently across edits and input orderings. Percentages use hundredths of a percent. Exact amounts must already sum to the bill.
-3. The ledger credits the payer and debits the people sharing the bill. An edit appends a full revision. On replay, only the change from the previous revision affects each balance. A transaction checks the expected revision so two edits of the same entry cannot silently replace each other.
-4. The planner matches the largest debtor with the largest creditor to get a working plan. For groups of eight people or fewer, it also searches other matches and keeps the shortest plan. The true minimum is NP-hard in general. Larger groups get a greedy plan that clears every balance and can take extra transfers.
+2. The allocator divides integer minor units by the total weight, rounds each share down and awards spare units in order of largest remainder. A hash of the expense ID and member ID breaks equal remainders consistently across edits and input orderings. Percentages use hundredths of a percent. Exact amounts must already sum to the bill. Everyone sharing a bill needs a portion above zero; leave a person out instead of giving them nothing.
+3. The ledger credits the payer and debits the people sharing the bill. An edit appends a full revision. On replay, only the change from the previous revision affects each balance, and members whose amount did not change get no entry. Saving takes the SQLite write lock before checking the expected revision, so when two people edit the same entry the second one is told to reload instead of silently replacing the first.
+4. The planner matches the largest debtor with the largest creditor to get a working plan. When eight or fewer people have an open balance, it also searches other matches and keeps the shortest plan. The true minimum is NP-hard in general. Larger groups get a greedy plan that clears every balance and can take extra transfers.
 
 ## Design choices and limits
 
-Money lives in signed 64-bit minor units. Allocation uses wider integer products so multiplying a large amount by a weight cannot overflow before division. The property tests exercise all split modes, replay corrections and apply the proposed transfers. A separate zero-sum partition calculation checks the exact planner on small random groups.
+Money lives in signed 64-bit minor units. A single expense is capped at half the 64-bit range, so a correction that moves a whole bill to another payer still fits. Allocation uses wider integer products so multiplying a large amount by a weight cannot overflow before division. Seeded randomized tests cover all split modes, replay several corrections per expense and apply the proposed transfers. Integration tests run the store against a temporary SQLite file, including concurrent edits of one expense. A separate zero-sum partition calculation checks the exact planner on small random groups.
 
-The domain project has no database or web dependencies. The Blazor Interactive Server app replays one group's SQLite events when it opens the book. That keeps the audit path short, at the cost of reading more rows as the history grows. Settlement is a suggested plan. It does not move money or record bank payments.
+The domain project has no database or web dependencies. The Blazor Interactive Server app replays one group's SQLite events when it opens the book. That keeps the audit path short, at the cost of reading more rows as the history grows. The settlement plan is only a suggestion; Settle does not move money or record bank payments.
 
-I left out auth, multiple currencies and FX, receipt OCR, notifications and a mobile app. This version assumes a trusted household, one currency and a shared book in the browser. The idea is familiar. What I wanted to get right was the arithmetic, the tests behind it and the trail from a balance back to a bill.
+I left out auth, multiple currencies and FX, receipt OCR, notifications and a mobile app. This version assumes a trusted household, one currency and a shared book in the browser. There is no way to delete an expense yet. To cancel one, correct it to a bill the payer covers alone.
 
 ## License
 
