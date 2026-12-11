@@ -110,6 +110,7 @@ else
             Nav.NavigateTo($"/groups/{Id}");
         }
         catch (ArgumentException ex) { error = ex.Message; }
+        catch (EditConflictException ex) { error = ex.Message; }
         catch (OverflowException) { error = "This entry would take a ledger amount outside the supported range."; }
         finally { saving = false; }
     }

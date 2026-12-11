@@ -1,3 +1,4 @@
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Settle.Domain;
 using System.Text.Json;
@@ -25,7 +26,7 @@ public sealed class BillRow
     public required string Portions { get; set; }
 
     public LedgerEvent Read() => new(Revision, RecordedAt, new(ExpenseId, Label, Payer, Minor, Mode,
-        JsonSerializer.Deserialize<Portion[]>(Portions)!));
+        JsonSerializer.Deserialize<Portion[]>(Portions) ?? throw new InvalidDataException($"Bill {Id} has no portions.")));
 
     public static BillRow From(int house, LedgerEvent e) => new()
     {
@@ -34,6 +35,8 @@ public sealed class BillRow
         Mode = e.Expense.Mode, Portions = JsonSerializer.Serialize(e.Expense.Parts)
     };
 }
+
+public sealed class EditConflictException(string message) : Exception(message);
 
 public sealed class HouseBook(DbContextOptions<HouseBook> options) : DbContext(options)
 {
@@ -98,16 +101,35 @@ public sealed class BookStore(IDbContextFactory<HouseBook> factory)
     public async Task Append(int id, LedgerEvent next)
     {
         await using var db = await factory.CreateDbContextAsync();
-        await using var transaction = await db.Database.BeginTransactionAsync();
-        var house = await db.Houses.SingleAsync(h => h.Id == id);
-        var history = await History(db, id);
-        if (history.Count(e => e.Expense.Id == next.Expense.Id) != next.Revision - 1)
-            throw new ArgumentException("Someone changed this expense. Reopen it to see the latest version.");
-        _ = new Ledger(Enumerable.Range(1, house.People.Length), history.Append(next));
-        db.Add(BillRow.From(id, next));
-        await db.SaveChangesAsync();
-        await transaction.CommitAsync();
+        await db.Database.OpenConnectionAsync();
+        try
+        {
+            // Take the write lock before reading, so a second editor waits for the first
+            // to commit and then sees its revision instead of failing on the lock upgrade.
+            var connection = (SqliteConnection)db.Database.GetDbConnection();
+            await using var transaction = connection.BeginTransaction(deferred: false);
+            await db.Database.UseTransactionAsync(transaction);
+            var house = await db.Houses.SingleOrDefaultAsync(h => h.Id == id)
+                ?? throw new ArgumentException("This group no longer exists.");
+            var history = await History(db, id);
+            if (history.Count(e => e.Expense.Id == next.Expense.Id) != next.Revision - 1)
+                throw new EditConflictException(Stale);
+            _ = new Ledger(Enumerable.Range(1, house.People.Length), history.Append(next));
+            db.Add(BillRow.From(id, next));
+            await db.SaveChangesAsync();
+            await transaction.CommitAsync();
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is SqliteException { SqliteErrorCode: 19 })
+        {
+            throw new EditConflictException(Stale);
+        }
+        catch (SqliteException ex) when (ex.SqliteErrorCode == 5)
+        {
+            throw new EditConflictException("The book is busy. Try saving again.");
+        }
     }
+
+    private const string Stale = "Someone changed this expense. Reopen it to see the latest version.";
 
     private static async Task<LedgerEvent[]> History(HouseBook db, int id)
     {
