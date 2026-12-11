@@ -1,11 +1,10 @@
 using Settle.Domain;
 using Settle.Web.Data;
 using Xunit;
-using Xunit.Abstractions;
 
 namespace Settle.Tests;
 
-public class Accounts(ITestOutputHelper output)
+public class Accounts
 {
     [Theory]
     [InlineData(SplitMode.Equal)]
@@ -100,12 +99,11 @@ public class Accounts(ITestOutputHelper output)
     }
 
     [Fact]
-    public void Mirpur_bazar_keeps_the_last_poisha()
+    public void Mirpur_bazar_gives_the_last_poisha_to_Rafi()
     {
         var bill = Mirpur.OpeningEvents().First().Expense;
         var splits = Allocator.Split(bill.Id, bill.Total, bill.Mode, bill.Parts);
-        Assert.Equal(new long[] { 33333, 33333, 33334 }, splits.Select(p => p.Minor).Order());
-        foreach (var p in splits) output.WriteLine($"{Mirpur.Members[p.Member - 1]} {Money.Format(p.Minor)}");
+        Assert.Equal(new Allocation[] { new(2, 33334), new(3, 33333), new(4, 33333) }, splits);
     }
 
     [Fact]
@@ -113,9 +111,9 @@ public class Accounts(ITestOutputHelper output)
     {
         var ledger = new Ledger([1, 2, 3, 4], Mirpur.OpeningEvents());
         Assert.Equal(9, ledger.Expenses.Sum(e => e.Expense.Parts.Count(p => p.Member != e.Expense.Payer)));
-        var plan = Planner.Plan(ledger.Balances);
-        Assert.Equal(3, plan.Length);
-        foreach (var p in ledger.Balances) output.WriteLine($"{Mirpur.Members[p.Key - 1]} {Money.Format(p.Value)}");
-        foreach (var p in plan) output.WriteLine($"{Mirpur.Members[p.From - 1]} pays {Mirpur.Members[p.To - 1]} {Money.Format(p.Minor)}");
+        Assert.Equal(new long[] { 80000, 6666, -33333, -53333 }, new[] { 1, 2, 3, 4 }.Select(m => ledger.Balances[m]));
+        Assert.Equal(new long[] { -33334, 45000, -5000 }, ledger.Explain(2).Select(e => e.Change));
+        // Imran 1, Rafi 2, Nabil 3, Hasan 4, as in the README walkthrough.
+        Assert.Equal(new Transfer[] { new(4, 1, 53333), new(3, 1, 26667), new(3, 2, 6666) }, Planner.Plan(ledger.Balances));
     }
 }
