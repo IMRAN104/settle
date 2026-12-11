@@ -84,6 +84,9 @@ public class Accounts
         Assert.Equal(3, Planner.Plan(balances).Length);
         // Greedy first pays 8 toward 12, leaving no matching pair.
         Assert.Equal(4, Planner.Plan(balances, false).Length);
+        foreach (var settled in Enumerable.Range(10, 4))
+            balances[settled] = 0;
+        Assert.Equal(3, Planner.Plan(balances).Length);
     }
 
     [Fact]

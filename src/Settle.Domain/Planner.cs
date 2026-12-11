@@ -4,11 +4,13 @@ public sealed record Transfer(int From, int To, long Minor);
 
 public static class Planner
 {
+    public const int ExactLimit = 8;
+
     public static Transfer[] Plan(IReadOnlyDictionary<int, long> balances, bool useExact = true)
     {
         if (balances.Values.Aggregate((Int128)0, (s, n) => s + n) != 0)
             throw new ArgumentException("Balances must add up to zero.");
-        var ids = balances.Keys.Order().ToArray();
+        var ids = balances.Where(p => p.Value != 0).Select(p => p.Key).Order().ToArray();
         var amounts = ids.Select(id => (Int128)balances[id]).ToArray();
         var result = new List<Transfer>();
         var greedy = amounts.ToArray();
@@ -22,33 +24,38 @@ public static class Planner
             greedy[to] -= paid;
         }
 
-        // Minimum settlement is NP-hard. At eight people we can afford to try
-        // each possible leaf of an optimal (cycle-free) transfer graph.
-        if (useExact && ids.Length <= 8)
+        // Minimum settlement is NP-hard, but eight open accounts are cheap to search.
+        // Every account has to reach zero with some partner, so trying each partner
+        // for the first open account covers every optimal plan.
+        if (useExact && ids.Length <= ExactLimit)
             Search(new List<Transfer>());
         return result.ToArray();
 
         void Search(List<Transfer> path)
         {
-            int debtors = amounts.Count(n => n < 0), creditors = amounts.Count(n => n > 0);
-            if (debtors == 0)
+            var first = Array.FindIndex(amounts, n => n != 0);
+            if (first < 0)
             {
                 result = new(path);
                 return;
             }
-            if (path.Count + Math.Max(debtors, creditors) >= result.Count) return;
-            for (var i = 0; i < amounts.Length; i++)
-            for (var j = 0; j < amounts.Length; j++)
+            var debtors = amounts.Count(n => n < 0);
+            var creditors = amounts.Count(n => n > 0);
+            if (path.Count + Math.Max(debtors, creditors) >= result.Count)
+                return;
+            for (var other = first + 1; other < amounts.Length; other++)
             {
-                if (amounts[i] >= 0 || amounts[j] <= 0) continue;
-                var paid = (long)Int128.Min(-amounts[i], amounts[j]);
-                amounts[i] += paid;
-                amounts[j] -= paid;
-                path.Add(new(ids[i], ids[j], paid));
+                if (amounts[other] == 0 || amounts[other] > 0 == amounts[first] > 0)
+                    continue;
+                var (from, to) = amounts[first] < 0 ? (first, other) : (other, first);
+                var paid = (long)Int128.Min(-amounts[from], amounts[to]);
+                amounts[from] += paid;
+                amounts[to] -= paid;
+                path.Add(new(ids[from], ids[to], paid));
                 Search(path);
                 path.RemoveAt(path.Count - 1);
-                amounts[j] += paid;
-                amounts[i] -= paid;
+                amounts[to] += paid;
+                amounts[from] -= paid;
             }
         }
     }

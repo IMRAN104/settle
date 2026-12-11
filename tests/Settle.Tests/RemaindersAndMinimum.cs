@@ -44,7 +44,7 @@ public class RemaindersAndMinimum
                     sum += balances[i];
                     groups[mask] = Math.Max(groups[mask], groups[mask ^ bit]);
                 }
-                // A zero-sum prefix can close another independent settlement group.
+                // A zero-sum subset can close another independent settlement group.
                 if (sum == 0) groups[mask]++;
             }
             var accounts = balances.Select((n, i) => (i, n)).ToDictionary(p => p.i, p => p.n);

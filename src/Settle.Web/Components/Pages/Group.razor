@@ -28,7 +28,7 @@ else
         { <tr><td><a href="/groups/@Id/balances/@member">@book.Name(member)</a></td><td class="num">@Money.Format(book.Ledger.Balances[member])</td></tr> }
         </tbody></table></section>
         <section><h2>Settle up</h2>
-        <p class="muted">@(book.House.People.Length <= 8 ? "Fewest transfers for this group." : "Largest balances matched first.")</p>
+        <p class="muted">@(book.Ledger.Balances.Values.Count(b => b != 0) <= Planner.ExactLimit ? "Fewest transfers for this group." : "Largest balances matched first.")</p>
         @if (plan.Length == 0) { <p>Everyone is settled.</p> }
         else
         {
