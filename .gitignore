@@ -1,0 +1,10 @@
+BRIEF.md
+STATUS.md
+settle.bundle
+bin/
+obj/
+.vs/
+.idea/
+*.user
+*.db*
+TestResults/
