@@ -2,7 +2,7 @@
 
 A group expense book that accounts for every poisha and shows how to settle the balance.
 
-[![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
+[![CI](https://github.com/IMRAN104/settle/actions/workflows/ci.yml/badge.svg)](https://github.com/IMRAN104/settle/actions/workflows/ci.yml)
 [![.NET 8](https://img.shields.io/badge/.NET-8-334e43)](https://dotnet.microsoft.com/download/dotnet/8.0)
 [![MIT license](https://img.shields.io/badge/license-MIT-78735e)](LICENSE)
 
