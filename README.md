@@ -18,10 +18,10 @@ Install the .NET 8 SDK. From the directory containing `Settle.sln`, run these co
 dotnet restore
 dotnet build --no-restore
 dotnet test --no-build
-dotnet run --project src/Settle.Web --no-build -- --urls http://localhost:5080
+dotnet run --project src/Settle.Web --no-build
 ```
 
-Open [Settle on localhost](http://localhost:5080). On the first run, the app creates a SQLite file and fills **Mirpur Mess** with four members and their opening expenses. Later runs open the same book. To keep the database elsewhere, set `ConnectionStrings__Settle` to a SQLite connection string such as `Data Source=/data/settle.db`.
+Open [Settle on localhost](http://localhost:5080). On the first run, the app creates `src/Settle.Web/settle.db` and fills **Mirpur Mess** with four members and their opening expenses. Later runs open the same book. To keep the database elsewhere, set `ConnectionStrings__Settle` to a SQLite connection string such as `Data Source=/data/settle.db`.
 
 For Docker, run `docker compose up --build` and open the same address. The Compose file runs one web container and keeps SQLite in the `ledger` volume.
 
