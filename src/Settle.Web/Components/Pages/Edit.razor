@@ -15,7 +15,7 @@ else
     <h1>@Title</h1>
     @if (revision > 1) { <p class="muted">Saving adds revision @revision to the ledger.</p> }
     <form @onsubmit="Save" @onsubmit:preventDefault>
-        <label>What was it for?<input @bind="label" required /></label>
+        <label>What was it for?<input @bind="label" maxlength="@Ledger.MaxLabelLength" required /></label>
         <div class="pair"><label>Amount in taka<input inputmode="decimal" @bind="amount" required /></label>
         <label>Paid by<select @bind="payer">@foreach (var member in book.Members)
             { <option value="@member">@book.Name(member)</option> }</select></label></div>

@@ -252,6 +252,26 @@ public sealed class BookStoreTests : IDisposable
         Assert.Equal("Imran", Mirpur.Members[0]);
     }
 
+    [Fact]
+    public async Task Create_enforces_name_and_roster_limits()
+    {
+        await store.Initialize();
+
+        var okGroupId = await store.Create(
+            new string('g', BookStore.MaxGroupNameLength),
+            $"{new string('a', BookStore.MaxMemberNameLength)}, {new string('b', BookStore.MaxMemberNameLength)}");
+        Assert.NotNull(await store.Read(okGroupId));
+
+        var maxRoster = string.Join(", ", Enumerable.Range(1, BookStore.MaxMembers).Select(i => $"Member{i}"));
+        var okRosterId = await store.Create("Large house", maxRoster);
+        Assert.Equal(BookStore.MaxMembers, (await store.Read(okRosterId))!.House.People.Length);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => store.Create(new string('g', BookStore.MaxGroupNameLength + 1), "Asha, Bina"));
+        await Assert.ThrowsAsync<ArgumentException>(() => store.Create("Flat", $"{new string('a', BookStore.MaxMemberNameLength + 1)}, Bina"));
+        var overRoster = string.Join(", ", Enumerable.Range(1, BookStore.MaxMembers + 1).Select(i => $"Member{i}"));
+        await Assert.ThrowsAsync<ArgumentException>(() => store.Create("Too many", overRoster));
+    }
+
     private sealed class FailBillInsertInterceptor(Func<Exception> createException) : DbCommandInterceptor
     {
         public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(

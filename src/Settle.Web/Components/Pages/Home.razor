@@ -17,7 +17,7 @@
 }
 <section><h2>Start a group</h2>
 <form @onsubmit="Create" @onsubmit:preventDefault>
-    <label>Group name<input @bind="name" required /></label>
+    <label>Group name<input @bind="name" maxlength="@BookStore.MaxGroupNameLength" required /></label>
     <label>Members, separated by commas<input @bind="roster" required /></label>
     @if (error is not null) { <p role="alert">@error</p> }
     <button disabled="@saving">Create group</button>

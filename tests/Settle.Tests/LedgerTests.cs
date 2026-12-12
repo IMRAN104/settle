@@ -120,4 +120,16 @@ public class LedgerTests
         var noParts = new LedgerEvent(1, DateTimeOffset.UnixEpoch, new(Guid.Empty, "Rent", 1, 100, SplitMode.Equal, null!));
         Assert.Throws<ArgumentNullException>(() => new Ledger([1, 2], [noParts]));
     }
+
+    [Fact]
+    public void Expense_label_length_is_bounded()
+    {
+        var atLimit = Bill(1, 1, 100, 1, 2);
+        atLimit = atLimit with { Expense = atLimit.Expense with { Label = new string('a', Ledger.MaxLabelLength) } };
+        var ledger = new Ledger([1, 2], [atLimit]);
+        Assert.Single(ledger.Expenses);
+
+        var overLimit = atLimit with { Expense = atLimit.Expense with { Label = new string('a', Ledger.MaxLabelLength + 1) } };
+        Assert.Throws<ArgumentException>(() => new Ledger([1, 2], [overLimit]));
+    }
 }

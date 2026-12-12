@@ -6,6 +6,7 @@ public sealed record Entry(int Revision, DateTimeOffset RecordedAt, string Label
 
 public sealed class Ledger
 {
+    public const int MaxLabelLength = 200;
     private readonly Dictionary<Guid, LedgerEvent> current = new();
     private readonly List<Guid> order = new();
     private readonly Dictionary<int, long> balances = new();
@@ -35,6 +36,8 @@ public sealed class Ledger
         if (string.IsNullOrWhiteSpace(expense.Label) || !balances.ContainsKey(expense.Payer) ||
             expense.Parts.Any(p => !balances.ContainsKey(p.Member)))
             throw new ArgumentException("Choose group members and give the expense a name.");
+        if (expense.Label.Trim().Length > MaxLabelLength)
+            throw new ArgumentException($"Keep the expense name within {MaxLabelLength} characters.");
         var net = Allocator.Split(expense.Id, expense.Total, expense.Mode, expense.Parts)
             .ToDictionary(a => a.Member, a => -a.Minor);
         net[expense.Payer] = net.GetValueOrDefault(expense.Payer) + expense.Total;

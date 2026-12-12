@@ -12,6 +12,9 @@ public sealed class EditConflictException : Exception
 
 public sealed class BookStore(IDbContextFactory<HouseBook> factory, ILogger<BookStore> logger)
 {
+    public const int MaxGroupNameLength = 200;
+    public const int MaxMemberNameLength = 100;
+    public const int MaxMembers = 100;
     private const int SqliteBusy = 5;
     private const int SqliteConstraint = 19;
     private const int SqliteConstraintUnique = 2067;
@@ -41,12 +44,19 @@ public sealed class BookStore(IDbContextFactory<HouseBook> factory, ILogger<Book
     public async Task<int> Create(string name, string roster)
     {
         ArgumentNullException.ThrowIfNull(roster);
+        var trimmedName = name?.Trim() ?? "";
         var members = roster.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-        if (string.IsNullOrWhiteSpace(name) || members.Length < 2 ||
+        if (trimmedName.Length == 0 || members.Length < 2 ||
             members.Distinct(StringComparer.OrdinalIgnoreCase).Count() != members.Length)
             throw new ArgumentException("Give the group a name and enter at least two different member names.");
+        if (trimmedName.Length > MaxGroupNameLength)
+            throw new ArgumentException($"Keep the group name within {MaxGroupNameLength} characters.");
+        if (members.Length > MaxMembers)
+            throw new ArgumentException($"A group can have at most {MaxMembers} members.");
+        if (members.Any(m => m.Length > MaxMemberNameLength))
+            throw new ArgumentException($"Keep each member name within {MaxMemberNameLength} characters.");
         await using var db = await factory.CreateDbContextAsync();
-        var house = new House { Name = name.Trim(), People = members };
+        var house = new House { Name = trimmedName, People = members };
         db.Add(house);
         await db.SaveChangesAsync();
         return house.Id;
