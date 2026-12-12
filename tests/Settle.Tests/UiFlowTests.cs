@@ -160,4 +160,185 @@ public sealed class UiFlowTests : IDisposable
         Assert.Contains("Solo", await host.WaitForTextAsync(rootId, "Solo"));
         Assert.Empty(host.UnhandledExceptions);
     }
+
+    [Fact]
+    public async Task Edit_catches_invalid_amount_and_allows_corrected_resubmit()
+    {
+        await db.CreateStore().Initialize();
+
+        var nav = new TestNavigationManager("http://localhost/groups/1/new");
+        await using var host = db.CreateHost(nav);
+        var rootId = await host.MountAsync<Routes>();
+        await host.WaitForTextAsync(rootId, "Record expense");
+
+        await host.SetInputAsync(rootId, "What was it for?", "Tea");
+        await host.SetInputAsync(rootId, "Amount in taka", "bad");
+        await host.SubmitFormAsync(rootId);
+
+        Assert.Equal("http://localhost/groups/1/new", nav.Uri);
+        Assert.Contains("Enter a positive amount with up to two decimal places.",
+            await host.WaitForTextAsync(rootId, "Enter a positive amount"));
+        Assert.False(await host.IsButtonDisabledAsync(rootId, "Record expense"));
+
+        await host.SetInputAsync(rootId, "Amount in taka", "50");
+        await host.SubmitFormAsync(rootId);
+
+        Assert.Equal("http://localhost/groups/1", nav.Uri);
+        Assert.Contains("Tea", await host.WaitForTextAsync(rootId, "Tea"));
+        Assert.Empty(host.UnhandledExceptions);
+    }
+
+    [Fact]
+    public async Task Edit_catches_conflict_stays_on_page_and_reenables_submit()
+    {
+        var store = db.CreateStore();
+        await store.Initialize();
+        var bazar = Mirpur.OpeningEvents().First();
+
+        var nav = new TestNavigationManager($"http://localhost/groups/1/edit/{bazar.Expense.Id}");
+        await using var host = db.CreateHost(nav);
+        var rootId = await host.MountAsync<Routes>();
+        await host.WaitForTextAsync(rootId, "Save correction");
+
+        await store.Append(1, bazar with { Revision = 2, Expense = bazar.Expense with { Total = 95000 } });
+
+        await host.SetInputAsync(rootId, "Amount in taka", "980");
+        await host.SubmitFormAsync(rootId);
+
+        Assert.Equal($"http://localhost/groups/1/edit/{bazar.Expense.Id}", nav.Uri);
+        Assert.Contains("Someone changed this expense. Reopen it to see the latest version.",
+            await host.WaitForTextAsync(rootId, "Someone changed this expense."));
+        Assert.False(await host.IsButtonDisabledAsync(rootId, "Save correction"));
+        Assert.Empty(host.UnhandledExceptions);
+    }
+
+    [Fact]
+    public async Task Edit_catches_overflow_and_allows_subsequent_valid_submit()
+    {
+        var store = db.CreateStore();
+        await store.Initialize();
+        var groupId = await store.Create("Huge ledger", "Asha, Bina");
+        await store.Append(groupId, new(1, DateTimeOffset.UnixEpoch,
+            new(new Guid(1, 0, 0, new byte[8]), "Big 1", 1, Allocator.MaxTotal, SplitMode.Equal, [new(2, 1)])));
+        await store.Append(groupId, new(1, DateTimeOffset.UnixEpoch,
+            new(new Guid(2, 0, 0, new byte[8]), "Big 2", 1, Allocator.MaxTotal, SplitMode.Equal, [new(2, 1)])));
+
+        var nav = new TestNavigationManager($"http://localhost/groups/{groupId}/new");
+        await using var host = db.CreateHost(nav);
+        var rootId = await host.MountAsync<Routes>();
+        await host.WaitForTextAsync(rootId, "Record expense");
+
+        await host.SetInputAsync(rootId, "What was it for?", "Tip over");
+        await host.SetInputAsync(rootId, "Amount in taka", "10");
+        await host.SubmitFormAsync(rootId);
+
+        Assert.Equal($"http://localhost/groups/{groupId}/new", nav.Uri);
+        Assert.Contains("This entry would take a ledger amount outside the supported range.",
+            await host.WaitForTextAsync(rootId, "outside the supported range"));
+        Assert.False(await host.IsButtonDisabledAsync(rootId, "Record expense"));
+
+        await host.SetInputAsync(rootId, "Bina", false);
+        await host.SubmitFormAsync(rootId);
+
+        Assert.Equal($"http://localhost/groups/{groupId}", nav.Uri);
+        Assert.Contains("Tip over", await host.WaitForTextAsync(rootId, "Tip over"));
+        Assert.Empty(host.UnhandledExceptions);
+    }
+
+    [Fact]
+    public async Task Edit_discards_redirect_when_round_tripping_reused_instance_during_save()
+    {
+        var secondId = await db.SeedTwoGroupsAsync();
+
+        var nav = new TestNavigationManager("http://localhost/groups/1/new");
+        var gated = new GatedDbContextFactory(db.Factory);
+        await using var host = db.CreateHost(nav, gated);
+        var rootId = await host.MountAsync<Routes>();
+        await host.WaitForTextAsync(rootId, "Record expense");
+
+        await host.SetInputAsync(rootId, "What was it for?", "Roundtrip bill");
+        await host.SetInputAsync(rootId, "Amount in taka", "200");
+        var submitHandler = await host.FindFormSubmitHandlerAsync(rootId);
+
+        var (appendEntered, releaseAppend) = gated.EnqueueGate();
+        var saveTask = host.SubmitFormAsync(submitHandler);
+        await appendEntered.WaitAsync(TimeSpan.FromSeconds(5));
+
+        await host.NavigateAsync(nav, $"http://localhost/groups/{secondId}/new");
+        await host.WaitForTextAsync(rootId, "Dhanmondi flat");
+
+        await host.NavigateAsync(nav, "http://localhost/groups/1/new");
+        await host.WaitForTextAsync(rootId, "Mirpur Mess");
+        Assert.Equal("http://localhost/groups/1/new", nav.Uri);
+
+        releaseAppend.SetResult();
+        await saveTask.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal("http://localhost/groups/1/new", nav.Uri);
+        var groupA = await db.CreateStore().Read(1);
+        Assert.Contains(groupA!.Ledger.Expenses, e => e.Expense.Label == "Roundtrip bill");
+        Assert.Empty(host.UnhandledExceptions);
+    }
+
+    [Fact]
+    public async Task Edit_suppresses_error_alert_when_failing_save_finishes_after_navigating_away()
+    {
+        var secondId = await db.SeedTwoGroupsAsync();
+        var bazar = Mirpur.OpeningEvents().First();
+
+        var nav = new TestNavigationManager($"http://localhost/groups/1/edit/{bazar.Expense.Id}");
+        var gated = new GatedDbContextFactory(db.Factory);
+        await using var host = db.CreateHost(nav, gated);
+        var rootId = await host.MountAsync<Routes>();
+        await host.WaitForTextAsync(rootId, "Save correction");
+
+        await db.CreateStore().Append(1, bazar with { Revision = 2, Expense = bazar.Expense with { Total = 95000 } });
+
+        var submitHandler = await host.FindFormSubmitHandlerAsync(rootId);
+        var (appendEntered, releaseAppend) = gated.EnqueueGate();
+        var saveTask = host.SubmitFormAsync(submitHandler);
+        await appendEntered.WaitAsync(TimeSpan.FromSeconds(5));
+
+        await host.NavigateAsync(nav, $"http://localhost/groups/{secondId}/new");
+        await host.WaitForTextAsync(rootId, "Dhanmondi flat");
+
+        releaseAppend.SetResult();
+        await saveTask.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var currentText = await host.GetTextAsync(rootId);
+        Assert.Equal($"http://localhost/groups/{secondId}/new", nav.Uri);
+        Assert.Contains("Dhanmondi flat", currentText);
+        Assert.DoesNotContain("Someone changed this expense", currentText);
+        Assert.Empty(host.UnhandledExceptions);
+    }
+
+    [Fact]
+    public async Task Edit_ignores_double_submit_while_save_is_in_flight()
+    {
+        await db.CreateStore().Initialize();
+
+        var nav = new TestNavigationManager("http://localhost/groups/1/new");
+        var gated = new GatedDbContextFactory(db.Factory);
+        await using var host = db.CreateHost(nav, gated);
+        var rootId = await host.MountAsync<Routes>();
+        await host.WaitForTextAsync(rootId, "Record expense");
+
+        await host.SetInputAsync(rootId, "What was it for?", "Once only");
+        await host.SetInputAsync(rootId, "Amount in taka", "120");
+        var submitHandler = await host.FindFormSubmitHandlerAsync(rootId);
+
+        var (appendEntered, releaseAppend) = gated.EnqueueGate();
+        var firstSave = host.SubmitFormAsync(submitHandler);
+        await appendEntered.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(await host.IsButtonDisabledAsync(rootId, "Record expense"));
+
+        await host.SubmitFormAsync(rootId);
+
+        releaseAppend.SetResult();
+        await firstSave.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var group = await db.CreateStore().Read(1);
+        Assert.Single(group!.Ledger.Expenses, e => e.Expense.Label == "Once only");
+        Assert.Empty(host.UnhandledExceptions);
+    }
 }
