@@ -219,6 +219,30 @@ internal sealed class BlazorTestHost(ServiceProvider services)
     public Task SubmitFormAsync(ulong eventHandlerId) =>
         Dispatcher.InvokeAsync(() => DispatchEventAsync(eventHandlerId, new EventFieldInfo(), EventArgs.Empty));
 
+    public async Task SetInputAsync(int componentId, string labelText, object? value)
+    {
+        var handler = await FindInputChangeHandlerAsync(componentId, labelText);
+        if (handler == 0)
+            throw new InvalidOperationException($"No input or select control found for label \"{labelText}\".");
+        await ChangeInputAsync(handler, value);
+    }
+
+    public async Task SetAriaInputAsync(int componentId, string ariaLabel, object? value)
+    {
+        var handler = await FindControlByAriaLabelAsync(componentId, ariaLabel);
+        if (handler == 0)
+            throw new InvalidOperationException($"No control found for aria-label \"{ariaLabel}\".");
+        await ChangeInputAsync(handler, value);
+    }
+
+    public async Task SubmitFormAsync(int componentId)
+    {
+        var handler = await FindFormSubmitHandlerAsync(componentId);
+        if (handler == 0)
+            throw new InvalidOperationException("No form submit handler found.");
+        await SubmitFormAsync(handler);
+    }
+
     public Task<string> GetTextAsync(int componentId) =>
         Dispatcher.InvokeAsync(() => GetText(componentId));
 
