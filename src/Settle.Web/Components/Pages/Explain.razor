@@ -20,11 +20,15 @@ else
     [Parameter] public int Member { get; set; }
     GroupBook? book;
     bool loaded;
+    int loadGeneration;
     protected override async Task OnParametersSetAsync()
     {
+        var generation = ++loadGeneration;
         loaded = false;
         book = null;
-        book = await Store.Read(Id);
+        var result = await Store.Read(Id);
+        if (generation != loadGeneration) return;
+        book = result;
         loaded = true;
     }
 }

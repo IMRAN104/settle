@@ -39,7 +39,7 @@ else
     string Title => ExpenseId.HasValue ? "Correct expense" : "Add expense";
     string Unit => mode switch { SplitMode.Shares => "Shares", SplitMode.Exact => "Taka", _ => "Percent" };
     string label = "", amount = "";
-    int payer, revision;
+    int payer, revision, loadGeneration;
     bool loaded, missing, saving;
     Guid expenseId;
     SplitMode mode;
@@ -62,20 +62,25 @@ else
 
     protected override async Task OnParametersSetAsync()
     {
+        var generation = ++loadGeneration;
         loaded = false;
         book = null;
         missing = false;
-        book = await Store.Read(GroupId);
+        var groupId = GroupId;
+        var requestedExpenseId = ExpenseId;
+        var result = await Store.Read(groupId);
+        if (generation != loadGeneration) return;
+        book = result;
         if (book is null)
         {
             loaded = true;
             return;
         }
-        var last = book.Ledger.Expenses.SingleOrDefault(e => e.Expense.Id == ExpenseId);
-        missing = ExpenseId.HasValue && last is null;
+        var last = book.Ledger.Expenses.SingleOrDefault(e => e.Expense.Id == requestedExpenseId);
+        missing = requestedExpenseId.HasValue && last is null;
         var expense = last?.Expense;
         revision = (last?.Revision ?? 0) + 1;
-        expenseId = ExpenseId ?? Guid.NewGuid();
+        expenseId = requestedExpenseId ?? Guid.NewGuid();
         label = expense?.Label ?? "";
         amount = expense is null ? "" : Money.Format(expense.Total);
         payer = expense?.Payer ?? 1;
@@ -103,14 +108,15 @@ else
 
     async Task Save()
     {
-        if (saving) return;
+        if (saving || book is null) return;
+        var targetGroupId = book.House.Id;
         saving = true;
         try
         {
             var parts = people.Where(p => p.Included).Select(p => new Portion(p.Id, PortionInput.ParseWeight(mode, p.Value))).ToArray();
             var expense = new Expense(expenseId, label.Trim(), payer, Money.Parse(amount), mode, parts);
-            await Store.Append(GroupId, new(revision, DateTimeOffset.UtcNow, expense));
-            Nav.NavigateTo($"/groups/{GroupId}");
+            await Store.Append(targetGroupId, new(revision, DateTimeOffset.UtcNow, expense));
+            Nav.NavigateTo($"/groups/{targetGroupId}");
         }
         catch (ArgumentException ex) { error = ex.Message; }
         catch (EditConflictException ex) { error = ex.Message; }

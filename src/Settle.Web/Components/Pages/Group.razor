@@ -44,13 +44,17 @@ else
     GroupBook? book;
     Transfer[] plan = [];
     bool loaded;
+    int loadGeneration;
     protected override async Task OnParametersSetAsync()
     {
+        var generation = ++loadGeneration;
         loaded = false;
         book = null;
         plan = [];
-        book = await Store.Read(Id);
-        plan = book is null ? [] : Planner.Plan(book.Ledger.Balances);
+        var result = await Store.Read(Id);
+        if (generation != loadGeneration) return;
+        book = result;
+        plan = result is null ? [] : Planner.Plan(result.Ledger.Balances);
         loaded = true;
     }
 }
