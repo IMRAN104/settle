@@ -15,6 +15,99 @@ using Settle.Web.Data;
 
 namespace Settle.Tests;
 
+internal sealed class TempDatabase : IDisposable
+{
+    public string Path { get; }
+    private readonly ServiceProvider services;
+    public IDbContextFactory<HouseBook> Factory { get; }
+
+    public TempDatabase(string prefix = "settle")
+    {
+        Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"{prefix}-{Guid.NewGuid():N}.db");
+        services = new ServiceCollection()
+            .AddDbContextFactory<HouseBook>(o => o.UseSqlite($"Data Source={Path}"))
+            .BuildServiceProvider();
+        Factory = services.GetRequiredService<IDbContextFactory<HouseBook>>();
+    }
+
+    public BookStore CreateStore(ILogger<BookStore>? logger = null) =>
+        new(Factory, logger ?? NullLogger<BookStore>.Instance);
+
+    public async Task<int> SeedTwoGroupsAsync()
+    {
+        var store = CreateStore();
+        await store.Initialize();
+        return await store.Create("Dhanmondi flat", "Tania, Mitu, Sumi");
+    }
+
+    public BlazorTestHost CreateHost(TestNavigationManager? nav = null, IDbContextFactory<HouseBook>? factory = null) =>
+        CreateHost(nav ?? new TestNavigationManager("http://localhost/"), s => s.AddSingleton(factory ?? Factory));
+
+    public BlazorTestHost CreateHost(TestNavigationManager nav, DbCommandInterceptor interceptor) =>
+        CreateHost(nav, s =>
+            s.AddDbContextFactory<HouseBook>(o => o.UseSqlite($"Data Source={Path}").AddInterceptors(interceptor)));
+
+    private static BlazorTestHost CreateHost(TestNavigationManager nav, Action<IServiceCollection> configureFactory)
+    {
+        var services = new ServiceCollection();
+        configureFactory(services);
+        var provider = services
+            .AddSingleton<ILoggerFactory>(NullLoggerFactory.Instance)
+            .AddSingleton<ILogger<BookStore>>(NullLogger<BookStore>.Instance)
+            .AddSingleton<NavigationManager>(nav)
+            .AddSingleton<INavigationInterception, NoOpNavigationInterception>()
+            .AddSingleton<IScrollToLocationHash, NoOpScrollToLocationHash>()
+            .AddSingleton<IJSRuntime, NoOpJsRuntime>()
+            .AddSingleton<IErrorBoundaryLogger, NoOpErrorBoundaryLogger>()
+            .AddSingleton<BookStore>()
+            .BuildServiceProvider();
+        return new BlazorTestHost(provider);
+    }
+
+    public void Dispose()
+    {
+        services.Dispose();
+        SqliteConnection.ClearAllPools();
+        foreach (var file in new[] { Path, Path + "-wal", Path + "-shm" })
+            File.Delete(file);
+    }
+}
+
+internal sealed class GatedDbContextFactory(IDbContextFactory<HouseBook> inner) : IDbContextFactory<HouseBook>
+{
+    private readonly ConcurrentQueue<(TaskCompletionSource Entered, TaskCompletionSource Release)> gates = new();
+
+    public (Task Entered, TaskCompletionSource Release) EnqueueGate()
+    {
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        gates.Enqueue((entered, release));
+        return (entered.Task, release);
+    }
+
+    public HouseBook CreateDbContext() => inner.CreateDbContext();
+
+    public async Task<HouseBook> CreateDbContextAsync(CancellationToken cancellationToken = default)
+    {
+        if (gates.TryDequeue(out var gate))
+        {
+            gate.Entered.TrySetResult();
+            await gate.Release.Task;
+        }
+        return await inner.CreateDbContextAsync(cancellationToken);
+    }
+}
+
+internal sealed class CaptureLogger<T> : ILogger<T>
+{
+    public List<(LogLevel Level, Exception? Exception, string Message)> Entries { get; } = [];
+    public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+    public bool IsEnabled(LogLevel logLevel) => true;
+    public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+        Func<TState, Exception?, string> formatter) =>
+        Entries.Add((logLevel, exception, formatter(state, exception)));
+}
+
 internal sealed class TestNavigationManager : NavigationManager
 {
     public TestNavigationManager(string initialUri = "http://localhost/") => Initialize("http://localhost/", initialUri);
