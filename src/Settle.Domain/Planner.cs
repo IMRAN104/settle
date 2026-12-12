@@ -8,6 +8,7 @@ public static class Planner
 
     public static Transfer[] Plan(IReadOnlyDictionary<int, long> balances, bool useExact = true)
     {
+        ArgumentNullException.ThrowIfNull(balances);
         if (balances.Values.Aggregate((Int128)0, (s, n) => s + n) != 0)
             throw new ArgumentException("Balances must add up to zero.");
         var ids = balances.Where(p => p.Value != 0).Select(p => p.Key).Order().ToArray();

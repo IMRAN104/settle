@@ -47,8 +47,14 @@ public class Accounts
         foreach (var mode in new[] { SplitMode.Exact, SplitMode.Percent })
             Assert.Throws<ArgumentException>(() => Allocator.Split(Guid.Empty, 200, mode, [new(1, 100)]));
         Assert.Throws<ArgumentException>(() => Allocator.Split(Guid.Empty, 1, SplitMode.Equal, [new(1, 1), new(1, 1)]));
+        Assert.Throws<ArgumentException>(() => Allocator.Split(Guid.Empty, 100, SplitMode.Equal, [new(1, 1), new(2, 0)]));
+        Assert.Throws<ArgumentException>(() => Allocator.Split(Guid.Empty, 100, SplitMode.Equal, [new(1, -1)]));
         Assert.Throws<ArgumentException>(() => Allocator.Split(Guid.Empty, 100, SplitMode.Shares, [new(1, 1), new(2, 0)]));
         Assert.Throws<ArgumentException>(() => Allocator.Split(Guid.Empty, 100, SplitMode.Exact, [new(1, 100), new(2, 0)]));
+        Assert.Throws<ArgumentNullException>(() => Allocator.Split(Guid.Empty, 100, SplitMode.Equal, null!));
+        Assert.Throws<ArgumentNullException>(() => new Ledger(null!, []));
+        Assert.Throws<ArgumentNullException>(() => new Ledger([1, 2], null!));
+        Assert.Throws<ArgumentNullException>(() => Planner.Plan(null!));
         Assert.Throws<ArgumentException>(() => Money.Parse("0.001"));
         Assert.Throws<ArgumentException>(() => Money.Parse("0.00"));
         Assert.Throws<ArgumentNullException>(() => Money.Parse(null!));

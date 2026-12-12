@@ -17,6 +17,7 @@ public static class Allocator
     // Percent inputs use basis points so a weight never depends on a rounded division.
     public static Allocation[] Split(Guid id, long total, SplitMode mode, IReadOnlyList<Portion> inputs)
     {
+        ArgumentNullException.ThrowIfNull(inputs);
         if (total <= 0 || inputs.Count == 0)
             throw new ArgumentException("Enter an amount and choose at least one person.");
         if (total > MaxTotal)
@@ -24,7 +25,7 @@ public static class Allocator
         if (!Enum.IsDefined(mode) || inputs.Any(p => p.Value < 0) ||
             inputs.Select(p => p.Member).Distinct().Count() != inputs.Count)
             throw new ArgumentException("Check the split mode, people and amounts.");
-        if (mode != SplitMode.Equal && inputs.Any(p => p.Value == 0))
+        if (inputs.Any(p => p.Value == 0))
             throw new ArgumentException("Give everyone sharing the expense a portion above zero, or leave them out.");
 
         var weights = inputs.Select(p => mode == SplitMode.Equal ? 1L : p.Value).ToArray();

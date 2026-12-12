@@ -57,7 +57,12 @@ public sealed class HouseBook(DbContextOptions<HouseBook> options) : DbContext(o
 public sealed record GroupBook(House House, Ledger Ledger)
 {
     public IEnumerable<int> Members => Enumerable.Range(1, House.People.Length);
-    public string Name(int id) => House.People[id - 1];
+    public string Name(int id)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(id, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(id, House.People.Length);
+        return House.People[id - 1];
+    }
 }
 
 public sealed class BookStore(IDbContextFactory<HouseBook> factory, ILogger<BookStore> logger)
@@ -84,6 +89,7 @@ public sealed class BookStore(IDbContextFactory<HouseBook> factory, ILogger<Book
 
     public async Task<int> Create(string name, string roster)
     {
+        ArgumentNullException.ThrowIfNull(roster);
         var members = roster.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
         if (string.IsNullOrWhiteSpace(name) || members.Length < 2 ||
             members.Distinct(StringComparer.OrdinalIgnoreCase).Count() != members.Length)
@@ -104,6 +110,8 @@ public sealed class BookStore(IDbContextFactory<HouseBook> factory, ILogger<Book
 
     public async Task Append(int id, LedgerEvent next)
     {
+        ArgumentNullException.ThrowIfNull(next);
+        ArgumentNullException.ThrowIfNull(next.Expense);
         await using var db = await factory.CreateDbContextAsync();
         await db.Database.OpenConnectionAsync();
         try

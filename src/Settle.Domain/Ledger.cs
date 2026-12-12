@@ -17,6 +17,8 @@ public sealed class Ledger
 
     public Ledger(IEnumerable<int> members, IEnumerable<LedgerEvent> events)
     {
+        ArgumentNullException.ThrowIfNull(members);
+        ArgumentNullException.ThrowIfNull(events);
         foreach (var member in members)
         {
             if (!balances.TryAdd(member, 0))
@@ -29,6 +31,7 @@ public sealed class Ledger
 
     private Dictionary<int, long> Net(Expense expense)
     {
+        ArgumentNullException.ThrowIfNull(expense.Parts);
         if (string.IsNullOrWhiteSpace(expense.Label) || !balances.ContainsKey(expense.Payer) ||
             expense.Parts.Any(p => !balances.ContainsKey(p.Member)))
             throw new ArgumentException("Choose group members and give the expense a name.");
@@ -40,6 +43,8 @@ public sealed class Ledger
 
     private void Apply(LedgerEvent item)
     {
+        ArgumentNullException.ThrowIfNull(item);
+        ArgumentNullException.ThrowIfNull(item.Expense);
         var expense = item.Expense;
         current.TryGetValue(expense.Id, out var previous);
         if (item.Revision != (previous?.Revision ?? 0) + 1)

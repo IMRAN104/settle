@@ -149,6 +149,21 @@ public sealed class BookStoreTests : IDisposable
         Assert.Contains("5/", entry);
     }
 
+    [Fact]
+    public async Task Null_inputs_and_out_of_range_member_names_are_rejected()
+    {
+        await store.Initialize();
+        await Assert.ThrowsAsync<ArgumentNullException>(() => store.Create("Flat", null!));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => store.Append(1, null!));
+        var book = await store.Read(1);
+        Assert.NotNull(book);
+        Assert.Equal("Imran", book.Name(1));
+        Assert.Equal("Hasan", book.Name(4));
+        Assert.Throws<ArgumentOutOfRangeException>(() => book.Name(0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => book.Name(-1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => book.Name(5));
+    }
+
     private sealed class CaptureLogger<T> : ILogger<T>
     {
         public List<string> Messages { get; } = [];
