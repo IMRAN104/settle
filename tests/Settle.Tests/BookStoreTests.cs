@@ -1,7 +1,5 @@
-using System.Data.Common;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Settle.Domain;
@@ -215,7 +213,7 @@ public sealed class BookStoreTests : IDisposable
         var uniqueLogger = new CaptureLogger<BookStore>();
         await using var uniqueServices = new ServiceCollection()
             .AddDbContextFactory<HouseBook>(o => o.UseSqlite($"Data Source={db.Path}")
-                .AddInterceptors(new FailBillInsertInterceptor(() => new SqliteException("UNIQUE constraint failed", 19, 2067))))
+                .AddInterceptors(new FailInsertInterceptor("Bills", () => new SqliteException("UNIQUE constraint failed", 19, 2067))))
             .BuildServiceProvider();
         var uniqueStore = new BookStore(uniqueServices.GetRequiredService<IDbContextFactory<HouseBook>>(), uniqueLogger);
 
@@ -229,7 +227,7 @@ public sealed class BookStoreTests : IDisposable
         var busyLogger = new CaptureLogger<BookStore>();
         await using var busyServices = new ServiceCollection()
             .AddDbContextFactory<HouseBook>(o => o.UseSqlite($"Data Source={db.Path}")
-                .AddInterceptors(new FailBillInsertInterceptor(() => new SqliteException("database is locked", 5))))
+                .AddInterceptors(new FailInsertInterceptor("Bills", () => new SqliteException("database is locked", 5))))
             .BuildServiceProvider();
         var busyStore = new BookStore(busyServices.GetRequiredService<IDbContextFactory<HouseBook>>(), busyLogger);
 
@@ -243,7 +241,7 @@ public sealed class BookStoreTests : IDisposable
         var otherLogger = new CaptureLogger<BookStore>();
         await using var otherServices = new ServiceCollection()
             .AddDbContextFactory<HouseBook>(o => o.UseSqlite($"Data Source={db.Path}")
-                .AddInterceptors(new FailBillInsertInterceptor(() => new SqliteException("NOT NULL constraint failed", 19, 1299))))
+                .AddInterceptors(new FailInsertInterceptor("Bills", () => new SqliteException("NOT NULL constraint failed", 19, 1299))))
             .BuildServiceProvider();
         var otherStore = new BookStore(otherServices.GetRequiredService<IDbContextFactory<HouseBook>>(), otherLogger);
 
@@ -350,26 +348,5 @@ public sealed class BookStoreTests : IDisposable
         var nullLabel = new LedgerEvent(1, DateTimeOffset.UnixEpoch,
             new(Guid.NewGuid(), null!, 1, 100, SplitMode.Equal, [new(1, 1), new(2, 1)]));
         await Assert.ThrowsAsync<ArgumentException>(() => store.Append(groupId, nullLabel));
-    }
-
-    private sealed class FailBillInsertInterceptor(Func<Exception> createException) : DbCommandInterceptor
-    {
-        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
-            DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result,
-            CancellationToken cancellationToken = default)
-        {
-            if (command.CommandText.Contains("INSERT INTO \"Bills\"", StringComparison.OrdinalIgnoreCase))
-                throw createException();
-            return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
-        }
-
-        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
-            DbCommand command, CommandEventData eventData, InterceptionResult<int> result,
-            CancellationToken cancellationToken = default)
-        {
-            if (command.CommandText.Contains("INSERT INTO \"Bills\"", StringComparison.OrdinalIgnoreCase))
-                throw createException();
-            return base.NonQueryExecutingAsync(command, eventData, result, cancellationToken);
-        }
     }
 }

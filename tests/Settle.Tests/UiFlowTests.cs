@@ -1,6 +1,4 @@
-using System.Data.Common;
 using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore.Diagnostics;
 using Settle.Domain;
 using Settle.Web.Components;
 using Settle.Web.Data;
@@ -555,7 +553,7 @@ public sealed class UiFlowTests : IDisposable
         await db.CreateStore().Initialize();
 
         var shouldFail = true;
-        var interceptor = new FailInsertInterceptor("Houses", () => shouldFail, () => new SqliteException("database is locked", 5));
+        var interceptor = new FailInsertInterceptor("Houses", () => new SqliteException("database is locked", 5), () => shouldFail);
         var nav = new TestNavigationManager("http://localhost/");
         await using var host = db.CreateHost(nav, interceptor);
         var rootId = await host.MountAsync<Routes>();
@@ -584,7 +582,7 @@ public sealed class UiFlowTests : IDisposable
         await db.CreateStore().Initialize();
 
         var shouldFail = true;
-        var interceptor = new FailInsertInterceptor("Bills", () => shouldFail, () => new SqliteException("database or disk is full", 13));
+        var interceptor = new FailInsertInterceptor("Bills", () => new SqliteException("database or disk is full", 13), () => shouldFail);
         var nav = new TestNavigationManager("http://localhost/groups/1/new");
         await using var host = db.CreateHost(nav, interceptor);
         var rootId = await host.MountAsync<Routes>();
@@ -605,31 +603,5 @@ public sealed class UiFlowTests : IDisposable
         Assert.Equal("http://localhost/groups/1", nav.Uri);
         Assert.Contains("Retry Bill", await host.WaitForTextAsync(rootId, "Retry Bill"));
         Assert.Empty(host.UnhandledExceptions);
-    }
-
-    private sealed class FailInsertInterceptor(string table, Func<bool> shouldFail, Func<Exception> createException)
-        : DbCommandInterceptor
-    {
-        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
-            DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result,
-            CancellationToken cancellationToken = default)
-        {
-            if (shouldFail() &&
-                command.CommandText.Contains("INSERT INTO", StringComparison.OrdinalIgnoreCase) &&
-                command.CommandText.Contains(table, StringComparison.OrdinalIgnoreCase))
-                throw createException();
-            return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
-        }
-
-        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
-            DbCommand command, CommandEventData eventData, InterceptionResult<int> result,
-            CancellationToken cancellationToken = default)
-        {
-            if (shouldFail() &&
-                command.CommandText.Contains("INSERT INTO", StringComparison.OrdinalIgnoreCase) &&
-                command.CommandText.Contains(table, StringComparison.OrdinalIgnoreCase))
-                throw createException();
-            return base.NonQueryExecutingAsync(command, eventData, result, cancellationToken);
-        }
     }
 }

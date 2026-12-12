@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Data.Common;
 using System.Text;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.RenderTree;
@@ -96,6 +97,24 @@ internal sealed class GatedDbContextFactory(IDbContextFactory<HouseBook> inner) 
         }
         return await inner.CreateDbContextAsync(cancellationToken);
     }
+}
+
+internal sealed class FailInsertInterceptor(string table, Func<Exception> createException, Func<bool>? shouldFail = null)
+    : DbCommandInterceptor
+{
+    private bool Matches(DbCommand command) =>
+        (shouldFail?.Invoke() ?? true) &&
+        command.CommandText.Contains($"INSERT INTO \"{table}\"", StringComparison.OrdinalIgnoreCase);
+
+    public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+        DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result,
+        CancellationToken cancellationToken = default) =>
+        Matches(command) ? throw createException() : base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
+
+    public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+        DbCommand command, CommandEventData eventData, InterceptionResult<int> result,
+        CancellationToken cancellationToken = default) =>
+        Matches(command) ? throw createException() : base.NonQueryExecutingAsync(command, eventData, result, cancellationToken);
 }
 
 internal sealed class CaptureLogger<T> : ILogger<T>
@@ -269,19 +288,19 @@ internal sealed class BlazorTestHost(ServiceProvider services)
     }
 
     public Task<ulong> FindButtonClickHandlerAsync(int componentId, string buttonText) =>
-        Dispatcher.InvokeAsync(() => FindClickHandler(componentId, buttonText, new HashSet<int>()));
+        Dispatcher.InvokeAsync(() => FindElement(componentId, (frames, i, end) => MatchButtonClick(frames, i, end, buttonText), 0UL));
 
     public Task<bool> IsButtonDisabledAsync(int componentId, string buttonText) =>
-        Dispatcher.InvokeAsync(() => FindButtonDisabled(componentId, buttonText, new HashSet<int>()));
+        Dispatcher.InvokeAsync(() => FindElement(componentId, (frames, i, end) => MatchButtonDisabled(frames, i, end, buttonText), false));
 
     public Task<ulong> FindInputChangeHandlerAsync(int componentId, string labelText) =>
-        Dispatcher.InvokeAsync(() => FindLabelControlHandler(componentId, labelText, new HashSet<int>()));
+        Dispatcher.InvokeAsync(() => FindElement(componentId, (frames, i, end) => MatchLabelControl(frames, i, end, labelText), 0UL));
 
     public Task<ulong> FindControlByAriaLabelAsync(int componentId, string ariaLabel) =>
-        Dispatcher.InvokeAsync(() => FindAriaLabelControlHandler(componentId, ariaLabel, new HashSet<int>()));
+        Dispatcher.InvokeAsync(() => FindElement(componentId, (frames, i, end) => MatchAriaControl(frames, i, end, ariaLabel), 0UL));
 
     public Task<ulong> FindFormSubmitHandlerAsync(int componentId) =>
-        Dispatcher.InvokeAsync(() => FindFormHandler(componentId, new HashSet<int>()));
+        Dispatcher.InvokeAsync(() => FindElement(componentId, MatchFormSubmit, 0UL));
 
     private void CollectText(int componentId, StringBuilder sb, HashSet<int> visited)
     {
@@ -306,183 +325,136 @@ internal sealed class BlazorTestHost(ServiceProvider services)
         }
     }
 
-    private ulong FindClickHandler(int componentId, string buttonText, HashSet<int> visited)
-    {
-        if (!visited.Add(componentId)) return 0;
-        var frames = GetCurrentRenderTreeFrames(componentId);
-        for (var i = 0; i < frames.Count; i++)
-        {
-            ref var frame = ref frames.Array[i];
-            if (frame.FrameType == RenderTreeFrameType.Element &&
-                string.Equals(frame.ElementName, "button", StringComparison.OrdinalIgnoreCase))
-            {
-                var end = i + frame.ElementSubtreeLength;
-                ulong handlerId = 0;
-                var text = new StringBuilder();
-                for (var j = i + 1; j < end; j++)
-                {
-                    ref var child = ref frames.Array[j];
-                    if (child.FrameType == RenderTreeFrameType.Attribute &&
-                        string.Equals(child.AttributeName, "onclick", StringComparison.OrdinalIgnoreCase))
-                        handlerId = child.AttributeEventHandlerId;
-                    else if (child.FrameType == RenderTreeFrameType.Text)
-                        text.Append(child.TextContent);
-                }
-                if (handlerId != 0 && text.ToString().Trim() == buttonText)
-                    return handlerId;
-            }
-            else if (frame.FrameType == RenderTreeFrameType.Component && frame.Component is not null)
-            {
-                var found = FindClickHandler(frame.ComponentId, buttonText, visited);
-                if (found != 0) return found;
-            }
-        }
-        return 0;
-    }
+    private T FindElement<T>(int componentId, Func<RenderTreeFrame[], int, int, (bool Found, T Value)> match, T fallback) =>
+        TryFindElement(componentId, new HashSet<int>(), match, out var value) ? value : fallback;
 
-    private bool FindButtonDisabled(int componentId, string buttonText, HashSet<int> visited)
+    private bool TryFindElement<T>(int componentId, HashSet<int> visited,
+        Func<RenderTreeFrame[], int, int, (bool Found, T Value)> match, out T value)
     {
+        value = default!;
         if (!visited.Add(componentId)) return false;
         var frames = GetCurrentRenderTreeFrames(componentId);
         for (var i = 0; i < frames.Count; i++)
         {
             ref var frame = ref frames.Array[i];
-            if (frame.FrameType == RenderTreeFrameType.Element &&
-                string.Equals(frame.ElementName, "button", StringComparison.OrdinalIgnoreCase))
+            if (frame.FrameType == RenderTreeFrameType.Element)
             {
-                var end = i + frame.ElementSubtreeLength;
-                var disabled = false;
-                var text = new StringBuilder();
-                for (var j = i + 1; j < end; j++)
+                var result = match(frames.Array, i, i + frame.ElementSubtreeLength);
+                if (result.Found)
                 {
-                    ref var child = ref frames.Array[j];
-                    if (child.FrameType == RenderTreeFrameType.Attribute &&
-                        string.Equals(child.AttributeName, "disabled", StringComparison.OrdinalIgnoreCase))
-                        disabled = child.AttributeValue is true || string.Equals(child.AttributeValue?.ToString(), "disabled", StringComparison.OrdinalIgnoreCase);
-                    else if (child.FrameType == RenderTreeFrameType.Text)
-                        text.Append(child.TextContent);
-                }
-                if (text.ToString().Trim() == buttonText)
-                    return disabled;
-            }
-            else if (frame.FrameType == RenderTreeFrameType.Component && frame.Component is not null)
-            {
-                if (FindButtonDisabled(frame.ComponentId, buttonText, visited))
+                    value = result.Value;
                     return true;
+                }
+            }
+            else if (frame.FrameType == RenderTreeFrameType.Component && frame.Component is not null &&
+                TryFindElement(frame.ComponentId, visited, match, out value))
+            {
+                return true;
             }
         }
         return false;
     }
 
-    private ulong FindLabelControlHandler(int componentId, string labelText, HashSet<int> visited)
+    private static (bool Found, ulong Value) MatchButtonClick(RenderTreeFrame[] frames, int index, int end, string buttonText)
     {
-        if (!visited.Add(componentId)) return 0;
-        var frames = GetCurrentRenderTreeFrames(componentId);
-        for (var i = 0; i < frames.Count; i++)
+        if (!string.Equals(frames[index].ElementName, "button", StringComparison.OrdinalIgnoreCase))
+            return default;
+        ulong handlerId = 0;
+        var text = new StringBuilder();
+        for (var j = index + 1; j < end; j++)
         {
-            ref var frame = ref frames.Array[i];
-            if (frame.FrameType == RenderTreeFrameType.Element &&
-                string.Equals(frame.ElementName, "label", StringComparison.OrdinalIgnoreCase))
-            {
-                var end = i + frame.ElementSubtreeLength;
-                var text = new StringBuilder();
-                ulong handlerId = 0;
-                for (var j = i + 1; j < end; j++)
-                {
-                    ref var child = ref frames.Array[j];
-                    if (child.FrameType == RenderTreeFrameType.Text)
-                    {
-                        text.Append(child.TextContent);
-                    }
-                    else if (child.FrameType == RenderTreeFrameType.Element &&
-                        (string.Equals(child.ElementName, "input", StringComparison.OrdinalIgnoreCase) ||
-                         string.Equals(child.ElementName, "select", StringComparison.OrdinalIgnoreCase)))
-                    {
-                        var controlEnd = j + child.ElementSubtreeLength;
-                        for (var k = j + 1; k < controlEnd; k++)
-                        {
-                            ref var attr = ref frames.Array[k];
-                            if (attr.FrameType == RenderTreeFrameType.Attribute &&
-                                string.Equals(attr.AttributeName, "onchange", StringComparison.OrdinalIgnoreCase))
-                                handlerId = attr.AttributeEventHandlerId;
-                        }
-                        j = controlEnd - 1;
-                    }
-                }
-                if (handlerId != 0 && text.ToString().Trim() == labelText)
-                    return handlerId;
-            }
-            else if (frame.FrameType == RenderTreeFrameType.Component && frame.Component is not null)
-            {
-                var found = FindLabelControlHandler(frame.ComponentId, labelText, visited);
-                if (found != 0) return found;
-            }
+            ref var child = ref frames[j];
+            if (child.FrameType == RenderTreeFrameType.Attribute &&
+                string.Equals(child.AttributeName, "onclick", StringComparison.OrdinalIgnoreCase))
+                handlerId = child.AttributeEventHandlerId;
+            else if (child.FrameType == RenderTreeFrameType.Text)
+                text.Append(child.TextContent);
         }
-        return 0;
+        return handlerId != 0 && text.ToString().Trim() == buttonText ? (true, handlerId) : default;
     }
 
-    private ulong FindAriaLabelControlHandler(int componentId, string ariaLabel, HashSet<int> visited)
+    private static (bool Found, bool Value) MatchButtonDisabled(RenderTreeFrame[] frames, int index, int end, string buttonText)
     {
-        if (!visited.Add(componentId)) return 0;
-        var frames = GetCurrentRenderTreeFrames(componentId);
-        for (var i = 0; i < frames.Count; i++)
+        if (!string.Equals(frames[index].ElementName, "button", StringComparison.OrdinalIgnoreCase))
+            return default;
+        var disabled = false;
+        var text = new StringBuilder();
+        for (var j = index + 1; j < end; j++)
         {
-            ref var frame = ref frames.Array[i];
-            if (frame.FrameType == RenderTreeFrameType.Element &&
-                (string.Equals(frame.ElementName, "input", StringComparison.OrdinalIgnoreCase) ||
-                 string.Equals(frame.ElementName, "select", StringComparison.OrdinalIgnoreCase)))
+            ref var child = ref frames[j];
+            if (child.FrameType == RenderTreeFrameType.Attribute &&
+                string.Equals(child.AttributeName, "disabled", StringComparison.OrdinalIgnoreCase))
+                disabled = child.AttributeValue is true || string.Equals(child.AttributeValue?.ToString(), "disabled", StringComparison.OrdinalIgnoreCase);
+            else if (child.FrameType == RenderTreeFrameType.Text)
+                text.Append(child.TextContent);
+        }
+        return text.ToString().Trim() == buttonText ? (true, disabled) : default;
+    }
+
+    private static (bool Found, ulong Value) MatchLabelControl(RenderTreeFrame[] frames, int index, int end, string labelText)
+    {
+        if (!string.Equals(frames[index].ElementName, "label", StringComparison.OrdinalIgnoreCase))
+            return default;
+        var text = new StringBuilder();
+        ulong handlerId = 0;
+        for (var j = index + 1; j < end; j++)
+        {
+            ref var child = ref frames[j];
+            if (child.FrameType == RenderTreeFrameType.Text)
             {
-                var end = i + frame.ElementSubtreeLength;
-                ulong handlerId = 0;
-                string? foundAria = null;
-                for (var j = i + 1; j < end; j++)
+                text.Append(child.TextContent);
+            }
+            else if (child.FrameType == RenderTreeFrameType.Element && IsInputOrSelect(child.ElementName))
+            {
+                var controlEnd = j + child.ElementSubtreeLength;
+                for (var k = j + 1; k < controlEnd; k++)
                 {
-                    ref var attr = ref frames.Array[j];
-                    if (attr.FrameType != RenderTreeFrameType.Attribute) continue;
-                    if (string.Equals(attr.AttributeName, "onchange", StringComparison.OrdinalIgnoreCase))
+                    ref var attr = ref frames[k];
+                    if (attr.FrameType == RenderTreeFrameType.Attribute &&
+                        string.Equals(attr.AttributeName, "onchange", StringComparison.OrdinalIgnoreCase))
                         handlerId = attr.AttributeEventHandlerId;
-                    else if (string.Equals(attr.AttributeName, "aria-label", StringComparison.OrdinalIgnoreCase))
-                        foundAria = attr.AttributeValue?.ToString();
                 }
-                if (handlerId != 0 && string.Equals(foundAria, ariaLabel, StringComparison.Ordinal))
-                    return handlerId;
-            }
-            else if (frame.FrameType == RenderTreeFrameType.Component && frame.Component is not null)
-            {
-                var found = FindAriaLabelControlHandler(frame.ComponentId, ariaLabel, visited);
-                if (found != 0) return found;
+                j = controlEnd - 1;
             }
         }
-        return 0;
+        return handlerId != 0 && text.ToString().Trim() == labelText ? (true, handlerId) : default;
     }
 
-    private ulong FindFormHandler(int componentId, HashSet<int> visited)
+    private static (bool Found, ulong Value) MatchAriaControl(RenderTreeFrame[] frames, int index, int end, string ariaLabel)
     {
-        if (!visited.Add(componentId)) return 0;
-        var frames = GetCurrentRenderTreeFrames(componentId);
-        for (var i = 0; i < frames.Count; i++)
+        if (!IsInputOrSelect(frames[index].ElementName))
+            return default;
+        ulong handlerId = 0;
+        string? foundAria = null;
+        for (var j = index + 1; j < end; j++)
         {
-            ref var frame = ref frames.Array[i];
-            if (frame.FrameType == RenderTreeFrameType.Element &&
-                string.Equals(frame.ElementName, "form", StringComparison.OrdinalIgnoreCase))
-            {
-                var end = i + frame.ElementSubtreeLength;
-                for (var j = i + 1; j < end; j++)
-                {
-                    ref var child = ref frames.Array[j];
-                    if (child.FrameType == RenderTreeFrameType.Attribute &&
-                        string.Equals(child.AttributeName, "onsubmit", StringComparison.OrdinalIgnoreCase))
-                        return child.AttributeEventHandlerId;
-                }
-            }
-            else if (frame.FrameType == RenderTreeFrameType.Component && frame.Component is not null)
-            {
-                var found = FindFormHandler(frame.ComponentId, visited);
-                if (found != 0) return found;
-            }
+            ref var attr = ref frames[j];
+            if (attr.FrameType != RenderTreeFrameType.Attribute) continue;
+            if (string.Equals(attr.AttributeName, "onchange", StringComparison.OrdinalIgnoreCase))
+                handlerId = attr.AttributeEventHandlerId;
+            else if (string.Equals(attr.AttributeName, "aria-label", StringComparison.OrdinalIgnoreCase))
+                foundAria = attr.AttributeValue?.ToString();
         }
-        return 0;
+        return handlerId != 0 && string.Equals(foundAria, ariaLabel, StringComparison.Ordinal) ? (true, handlerId) : default;
     }
+
+    private static (bool Found, ulong Value) MatchFormSubmit(RenderTreeFrame[] frames, int index, int end)
+    {
+        if (!string.Equals(frames[index].ElementName, "form", StringComparison.OrdinalIgnoreCase))
+            return default;
+        for (var j = index + 1; j < end; j++)
+        {
+            ref var child = ref frames[j];
+            if (child.FrameType == RenderTreeFrameType.Attribute &&
+                string.Equals(child.AttributeName, "onsubmit", StringComparison.OrdinalIgnoreCase))
+                return (true, child.AttributeEventHandlerId);
+        }
+        return default;
+    }
+
+    private static bool IsInputOrSelect(string elementName) =>
+        string.Equals(elementName, "input", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(elementName, "select", StringComparison.OrdinalIgnoreCase);
 
     protected override void HandleException(Exception exception)
     {
