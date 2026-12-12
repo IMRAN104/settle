@@ -8,7 +8,7 @@ A group expense book that accounts for every poisha and shows how to settle the 
 
 In Bangladesh, people in shared bachelor mess houses often keep the rent, bazar and bills in a notebook or a WhatsApp thread. At the end of the month someone adds it all up, and there is usually an argument over a few taka. Even a bill for Tk 100 gives you a problem. Write down Tk 33.33 against each of three names and the book accounts for Tk 99.99.
 
-I built Settle so I could answer two questions at the end of the month. Where did my number come from? Who do I need to pay? Each expense accounts for its full amount, each correction leaves the old entry in place, and a small household gets the fewest transfers needed to settle up.
+I built Settle so I could answer two questions at the end of the month. Where did my number come from? Who do I need to pay? Each expense accounts for its full amount, each correction leaves the old entry in place, and a household with eight or fewer people owing or owed money gets the fewest transfers needed to settle up.
 
 ![Mirpur Mess group book showing expenses, member balances, and settlement plan](docs/mirpur-book.png)
 
@@ -23,7 +23,7 @@ dotnet test --no-build
 dotnet run --project src/Settle.Web --no-build
 ```
 
-Open [Settle on localhost](http://localhost:5080). On the first run, the app creates `settle.db` in its working directory (`src/Settle.Web/settle.db` with the `dotnet run` command above) and fills **Mirpur Mess** with four members and their opening expenses. Later runs open the same book. To keep the database elsewhere, set `ConnectionStrings__Settle` to a SQLite connection string such as `Data Source=/data/settle.db`.
+Open [Settle on localhost](http://localhost:5080). On the first run, the app creates `settle.db` in its working directory (`src/Settle.Web/settle.db` with the `dotnet run` command above) and, when the database has no groups, fills it with **Mirpur Mess**: four members and three opening expenses. Later runs open the same book without seeding again. To keep the database elsewhere, set `ConnectionStrings__Settle` to a SQLite connection string such as `Data Source=/data/settle.db`.
 
 For Docker, run `docker compose up --build` and open the same address. The Compose file runs one web container and keeps SQLite in the `ledger` volume.
 
@@ -45,7 +45,7 @@ Count one IOU each time someone owes another person part of a bill. Each expense
 | Nabil | Imran | 266.67 |
 | Nabil | Rafi | 66.66 |
 
-Click **Rafi** in the balances table to see the bazar debit, the electricity credit and the gas debit behind Tk 66.66. To try an edit, open **Friday bazar**, change its amount to Tk 1003.00 and save the correction. Return to Rafi's balance to see the original charge and the new adjustment. The three Mirpur demo tests in `tests/Settle.Tests/Accounts.cs` use the same seed records as the app.
+Click **Rafi** in the balances table to see the entries behind Tk 66.66: a bazar debit of 333.34, a net electricity credit of 450.00 (Rafi paid 600.00 and owes 150.00) and a gas debit of 50.00. To try an edit, open **Friday bazar**, change its amount to Tk 1003.00 and save the correction. Return to Rafi's balance to see the original charge and the new adjustment. The three Mirpur demo tests in `tests/Settle.Tests/Accounts.cs` use the same seed records as the app.
 
 ## How it works
 
@@ -60,7 +60,7 @@ flowchart LR
 ```
 
 1. Record a payer, an amount and the people sharing it. Choose equal parts, whole-number shares, exact taka amounts or percentages. The payer can cover a bill without taking a share.
-2. The allocator divides integer minor units by the total weight, rounds each share down and awards spare units in order of largest remainder. A hash of the expense ID and member ID breaks equal remainders consistently across edits and input orderings. Percentages use hundredths of a percent. Exact amounts must already sum to the bill. Everyone sharing a bill needs a portion above zero; leave a person out instead of giving them nothing.
+2. The allocator divides integer minor units by the total weight, rounds each share down and awards spare units in order of largest remainder. A hash of the expense ID and member ID breaks equal remainders consistently across edits and input orderings. Percentages use hundredths of a percent. Exact amounts must already sum to the bill. Everyone sharing a new bill needs a portion above zero; leave a person out instead of giving them nothing. Older stored equal splits that carry a zero value still open, so books written before that rule keep working.
 3. The ledger credits the payer and debits the people sharing the bill. An edit appends a full revision. On replay, only the change from the previous revision affects each balance, and members whose amount did not change get no entry. Saving takes the SQLite write lock before checking the expected revision, so when two people edit the same entry the second one is told to reload instead of silently replacing the first.
 4. The planner matches the largest debtor with the largest creditor to get a working plan. When eight or fewer people have an open balance, it also searches other matches and keeps the shortest plan. The true minimum is NP-hard in general. Larger groups get a greedy plan that clears every balance and can take extra transfers.
 
