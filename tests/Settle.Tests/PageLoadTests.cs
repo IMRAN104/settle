@@ -194,6 +194,106 @@ public sealed class PageLoadTests : IDisposable
     }
 
     [Fact]
+    public async Task Group_ignores_superseded_read_fault_and_post_disposal_fault()
+    {
+        var secondId = await db.SeedTwoGroupsAsync();
+        var gated = new GatedDbContextFactory(db.Factory);
+        var (_, firstGate) = gated.EnqueueGate();
+        var (_, secondGate) = gated.EnqueueGate();
+
+        await using var host = db.CreateHost(factory: gated);
+        var (id, firstRender) = await host.BeginMountAsync<Group>(new Dictionary<string, object?> { ["Id"] = 1 });
+        var secondRender = await host.BeginRenderAsync(id, new Dictionary<string, object?> { ["Id"] = secondId });
+
+        var afterSecond = host.WaitForNextDisplayAsync();
+        secondGate.SetResult();
+        await afterSecond;
+
+        firstGate.SetException(new InvalidOperationException("Superseded group read failed."));
+        await Task.WhenAll(firstRender, secondRender);
+
+        var text = await host.GetTextAsync(id);
+        Assert.Contains("Dhanmondi flat", text);
+        Assert.Empty(host.UnhandledExceptions);
+
+        var (_, thirdGate) = gated.EnqueueGate();
+        var thirdRender = await host.BeginRenderAsync(id, new Dictionary<string, object?> { ["Id"] = 1 });
+        await host.RemoveRootAsync(id);
+        thirdGate.SetException(new InvalidOperationException("Disposed group read failed."));
+        await thirdRender;
+        Assert.Empty(host.UnhandledExceptions);
+    }
+
+    [Fact]
+    public async Task Explain_ignores_superseded_read_fault_and_post_disposal_fault()
+    {
+        var secondId = await db.SeedTwoGroupsAsync();
+        var gated = new GatedDbContextFactory(db.Factory);
+        var (_, firstGate) = gated.EnqueueGate();
+        var (_, secondGate) = gated.EnqueueGate();
+
+        await using var host = db.CreateHost(factory: gated);
+        var (id, firstRender) = await host.BeginMountAsync<Explain>(new Dictionary<string, object?>
+        {
+            ["Id"] = 1, ["Member"] = 2
+        });
+        var secondRender = await host.BeginRenderAsync(id, new Dictionary<string, object?>
+        {
+            ["Id"] = secondId, ["Member"] = 1
+        });
+
+        var afterSecond = host.WaitForNextDisplayAsync();
+        secondGate.SetResult();
+        await afterSecond;
+
+        firstGate.SetException(new InvalidOperationException("Superseded explain read failed."));
+        await Task.WhenAll(firstRender, secondRender);
+
+        Assert.Contains("Tania's balance", await host.GetTextAsync(id));
+        Assert.Empty(host.UnhandledExceptions);
+
+        var (_, thirdGate) = gated.EnqueueGate();
+        var thirdRender = await host.BeginRenderAsync(id, new Dictionary<string, object?>
+        {
+            ["Id"] = 1, ["Member"] = 2
+        });
+        await host.RemoveRootAsync(id);
+        thirdGate.SetException(new InvalidOperationException("Disposed explain read failed."));
+        await thirdRender;
+        Assert.Empty(host.UnhandledExceptions);
+    }
+
+    [Fact]
+    public async Task Edit_ignores_superseded_read_fault_and_post_disposal_fault()
+    {
+        var secondId = await db.SeedTwoGroupsAsync();
+        var gated = new GatedDbContextFactory(db.Factory);
+        var (_, firstGate) = gated.EnqueueGate();
+        var (_, secondGate) = gated.EnqueueGate();
+
+        await using var host = db.CreateHost(factory: gated);
+        var (id, firstRender) = await host.BeginMountAsync<Edit>(new Dictionary<string, object?> { ["GroupId"] = 1 });
+        var secondRender = await host.BeginRenderAsync(id, new Dictionary<string, object?> { ["GroupId"] = secondId });
+
+        var afterSecond = host.WaitForNextDisplayAsync();
+        secondGate.SetResult();
+        await afterSecond;
+
+        firstGate.SetException(new InvalidOperationException("Superseded edit read failed."));
+        await Task.WhenAll(firstRender, secondRender);
+
+        Assert.Contains("Dhanmondi flat", await host.GetTextAsync(id));
+        Assert.Empty(host.UnhandledExceptions);
+
+        var (_, thirdGate) = gated.EnqueueGate();
+        var thirdRender = await host.BeginRenderAsync(id, new Dictionary<string, object?> { ["GroupId"] = 1 });
+        await host.RemoveRootAsync(id);
+        thirdGate.SetException(new InvalidOperationException("Disposed edit read failed."));
+        await thirdRender;
+        Assert.Empty(host.UnhandledExceptions);
+    }
+
+    [Fact]
     public async Task Renderer_propagates_synchronous_mount_and_render_setup_failures()
     {
         await using var host = db.CreateHost();

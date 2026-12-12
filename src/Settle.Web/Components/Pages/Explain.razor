@@ -1,4 +1,5 @@
 @page "/groups/{Id:int}/balances/{Member:int}"
+@implements IDisposable
 @inject BookStore Store
 <PageTitle>Balance history | Settle</PageTitle>
 @if (!loaded) { <p class="muted">Loading...</p> }
@@ -19,16 +20,19 @@ else
     [Parameter] public int Id { get; set; }
     [Parameter] public int Member { get; set; }
     GroupBook? book;
-    bool loaded;
+    bool loaded, disposed;
     int loadGeneration;
     protected override async Task OnParametersSetAsync()
     {
         var generation = ++loadGeneration;
         loaded = false;
         book = null;
-        var result = await Store.Read(Id);
-        if (generation != loadGeneration) return;
+        GroupBook? result;
+        try { result = await Store.Read(Id); }
+        catch when (generation != loadGeneration || disposed) { return; }
+        if (generation != loadGeneration || disposed) return;
         book = result;
         loaded = true;
     }
+    public void Dispose() => disposed = true;
 }

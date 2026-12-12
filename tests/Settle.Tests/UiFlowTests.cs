@@ -1,3 +1,6 @@
+using System.Data.Common;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Settle.Domain;
 using Settle.Web.Components;
 using Settle.Web.Data;
@@ -401,5 +404,152 @@ public sealed class UiFlowTests : IDisposable
         var rootId = await host.MountAsync<Routes>();
         Assert.Contains("Page missing", await host.WaitForTextAsync(rootId, "Page missing"));
         Assert.Empty(host.UnhandledExceptions);
+    }
+
+    [Fact]
+    public async Task Home_ignores_double_submit_and_disables_button_while_create_is_in_flight()
+    {
+        await db.CreateStore().Initialize();
+
+        var nav = new TestNavigationManager("http://localhost/");
+        var gated = new GatedDbContextFactory(db.Factory);
+        await using var host = db.CreateHost(nav, gated);
+        var rootId = await host.MountAsync<Routes>();
+        await host.WaitForTextAsync(rootId, "Mirpur Mess");
+
+        await host.SetInputAsync(rootId, "Group name", "Single House");
+        await host.SetInputAsync(rootId, "Members, separated by commas", "Asha, Bina");
+        var submitHandler = await host.FindFormSubmitHandlerAsync(rootId);
+
+        var (createEntered, releaseCreate) = gated.EnqueueGate();
+        var firstCreate = host.SubmitFormAsync(submitHandler);
+        await createEntered.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(await host.IsButtonDisabledAsync(rootId, "Create group"));
+
+        await host.SubmitFormAsync(rootId);
+
+        releaseCreate.SetResult();
+        await firstCreate.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var houses = await db.CreateStore().List();
+        Assert.Single(houses, h => h.Name == "Single House");
+        Assert.Empty(host.UnhandledExceptions);
+    }
+
+    [Fact]
+    public async Task Home_skips_redirect_when_user_navigates_away_during_create()
+    {
+        await db.CreateStore().Initialize();
+
+        var nav = new TestNavigationManager("http://localhost/");
+        var gated = new GatedDbContextFactory(db.Factory);
+        await using var host = db.CreateHost(nav, gated);
+        var rootId = await host.MountAsync<Routes>();
+        await host.WaitForTextAsync(rootId, "Mirpur Mess");
+
+        await host.SetInputAsync(rootId, "Group name", "Late House");
+        await host.SetInputAsync(rootId, "Members, separated by commas", "Asha, Bina");
+        var submitHandler = await host.FindFormSubmitHandlerAsync(rootId);
+
+        var (createEntered, releaseCreate) = gated.EnqueueGate();
+        var createTask = host.SubmitFormAsync(submitHandler);
+        await createEntered.WaitAsync(TimeSpan.FromSeconds(5));
+
+        await host.NavigateAsync(nav, "http://localhost/groups/1");
+        await host.WaitForTextAsync(rootId, "Add expense");
+        Assert.Equal("http://localhost/groups/1", nav.Uri);
+
+        releaseCreate.SetResult();
+        await createTask.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal("http://localhost/groups/1", nav.Uri);
+        Assert.Contains("Mirpur Mess", await host.GetTextAsync(rootId));
+        var houses = await db.CreateStore().List();
+        Assert.Contains(houses, h => h.Name == "Late House");
+        Assert.Empty(host.UnhandledExceptions);
+    }
+
+    [Fact]
+    public async Task Home_catches_storage_error_preserves_form_and_allows_retry()
+    {
+        await db.CreateStore().Initialize();
+
+        var shouldFail = true;
+        var interceptor = new FailInsertInterceptor("Houses", () => shouldFail, () => new SqliteException("database is locked", 5));
+        var nav = new TestNavigationManager("http://localhost/");
+        await using var host = db.CreateHost(nav, interceptor);
+        var rootId = await host.MountAsync<Routes>();
+        await host.WaitForTextAsync(rootId, "Mirpur Mess");
+
+        await host.SetInputAsync(rootId, "Group name", "Retry Flat");
+        await host.SetInputAsync(rootId, "Members, separated by commas", "Asha, Bina");
+        await host.SubmitFormAsync(rootId);
+
+        Assert.Equal("http://localhost/", nav.Uri);
+        var errText = await host.WaitForTextAsync(rootId, "Could not save right now. Try again.");
+        Assert.DoesNotContain("Something went wrong", errText);
+        Assert.False(await host.IsButtonDisabledAsync(rootId, "Create group"));
+
+        shouldFail = false;
+        await host.SubmitFormAsync(rootId);
+
+        Assert.Equal("http://localhost/groups/2", nav.Uri);
+        Assert.Contains("Retry Flat", await host.WaitForTextAsync(rootId, "Retry Flat"));
+        Assert.Empty(host.UnhandledExceptions);
+    }
+
+    [Fact]
+    public async Task Edit_catches_storage_error_preserves_form_and_allows_retry()
+    {
+        await db.CreateStore().Initialize();
+
+        var shouldFail = true;
+        var interceptor = new FailInsertInterceptor("Bills", () => shouldFail, () => new SqliteException("database or disk is full", 13));
+        var nav = new TestNavigationManager("http://localhost/groups/1/new");
+        await using var host = db.CreateHost(nav, interceptor);
+        var rootId = await host.MountAsync<Routes>();
+        await host.WaitForTextAsync(rootId, "Record expense");
+
+        await host.SetInputAsync(rootId, "What was it for?", "Retry Bill");
+        await host.SetInputAsync(rootId, "Amount in taka", "250");
+        await host.SubmitFormAsync(rootId);
+
+        Assert.Equal("http://localhost/groups/1/new", nav.Uri);
+        var errText = await host.WaitForTextAsync(rootId, "Could not save right now. Try again.");
+        Assert.DoesNotContain("Something went wrong", errText);
+        Assert.False(await host.IsButtonDisabledAsync(rootId, "Record expense"));
+
+        shouldFail = false;
+        await host.SubmitFormAsync(rootId);
+
+        Assert.Equal("http://localhost/groups/1", nav.Uri);
+        Assert.Contains("Retry Bill", await host.WaitForTextAsync(rootId, "Retry Bill"));
+        Assert.Empty(host.UnhandledExceptions);
+    }
+
+    private sealed class FailInsertInterceptor(string table, Func<bool> shouldFail, Func<Exception> createException)
+        : DbCommandInterceptor
+    {
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (shouldFail() &&
+                command.CommandText.Contains("INSERT INTO", StringComparison.OrdinalIgnoreCase) &&
+                command.CommandText.Contains(table, StringComparison.OrdinalIgnoreCase))
+                throw createException();
+            return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
+        }
+
+        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (shouldFail() &&
+                command.CommandText.Contains("INSERT INTO", StringComparison.OrdinalIgnoreCase) &&
+                command.CommandText.Contains(table, StringComparison.OrdinalIgnoreCase))
+                throw createException();
+            return base.NonQueryExecutingAsync(command, eventData, result, cancellationToken);
+        }
     }
 }

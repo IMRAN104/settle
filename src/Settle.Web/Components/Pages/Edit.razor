@@ -1,6 +1,8 @@
 @page "/groups/{GroupId:int}/new"
 @page "/groups/{GroupId:int}/edit/{ExpenseId:guid}"
 @using System.Globalization
+@using Microsoft.Data.Sqlite
+@using Microsoft.EntityFrameworkCore
 @implements IDisposable
 @inject BookStore Store
 @inject NavigationManager Nav
@@ -70,7 +72,9 @@ else
         saving = false;
         var groupId = GroupId;
         var requestedExpenseId = ExpenseId;
-        var result = await Store.Read(groupId);
+        GroupBook? result;
+        try { result = await Store.Read(groupId); }
+        catch when (generation != loadGeneration || disposed) { return; }
         if (generation != loadGeneration || disposed) return;
         book = result;
         if (book is null)
@@ -118,19 +122,25 @@ else
         try
         {
             var parts = people.Where(p => p.Included).Select(p => new Portion(p.Id, PortionInput.ParseWeight(mode, p.Value))).ToArray();
-            var expense = new Expense(expenseId, label.Trim(), payer, Money.Parse(amount), mode, parts);
+            var expense = new Expense(expenseId, (label ?? "").Trim(), payer, Money.Parse(amount), mode, parts);
             await Store.Append(targetGroupId, new(revision, DateTimeOffset.UtcNow, expense));
             if (IsActiveEdit(generation, saveUri))
                 Nav.NavigateTo($"/groups/{targetGroupId}");
         }
-        catch (ArgumentException ex) { if (IsActiveEdit(generation, saveUri)) error = ex.Message; }
-        catch (EditConflictException ex) { if (IsActiveEdit(generation, saveUri)) error = ex.Message; }
-        catch (OverflowException) { if (IsActiveEdit(generation, saveUri)) error = "This entry would take a ledger amount outside the supported range."; }
+        catch (ArgumentException ex) { SetError(generation, saveUri, ex.Message); }
+        catch (EditConflictException ex) { SetError(generation, saveUri, ex.Message); }
+        catch (OverflowException) { SetError(generation, saveUri, "This entry would take a ledger amount outside the supported range."); }
+        catch (Exception ex) when (ex is DbUpdateException or SqliteException) { SetError(generation, saveUri, "Could not save right now. Try again."); }
         finally { if (generation == loadGeneration && !disposed) saving = false; }
     }
 
     bool IsActiveEdit(int generation, string saveUri) =>
         !disposed && generation == loadGeneration && string.Equals(Nav.Uri, saveUri, StringComparison.Ordinal);
+
+    void SetError(int generation, string saveUri, string message)
+    {
+        if (IsActiveEdit(generation, saveUri)) error = message;
+    }
 
     public void Dispose() => disposed = true;
 }
