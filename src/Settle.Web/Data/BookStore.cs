@@ -66,7 +66,7 @@ public sealed class BookStore(IDbContextFactory<HouseBook> factory, ILogger<Book
     {
         await using var db = await factory.CreateDbContextAsync();
         var house = await db.Houses.AsNoTracking().SingleOrDefaultAsync(h => h.Id == id);
-        return house is null ? null : new(house, new(house.MemberIds, await History(db, id)));
+        return house is null ? null : new(house, Ledger.Replay(house.MemberIds, await History(db, id)));
     }
 
     public async Task Append(int id, LedgerEvent next)
@@ -87,7 +87,7 @@ public sealed class BookStore(IDbContextFactory<HouseBook> factory, ILogger<Book
             var history = await History(db, id);
             if (history.Count(e => e.Expense.Id == next.Expense.Id) != next.Revision - 1)
                 throw new EditConflictException(Stale);
-            _ = new Ledger(house.MemberIds, history.Append(next));
+            _ = Ledger.Replay(house.MemberIds, history, next);
             db.Add(BillRow.From(id, next));
             await db.SaveChangesAsync();
             await transaction.CommitAsync();

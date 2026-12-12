@@ -132,4 +132,33 @@ public class LedgerTests
         var overLimit = atLimit with { Expense = atLimit.Expense with { Label = new string('a', Ledger.MaxLabelLength + 1) } };
         Assert.Throws<ArgumentException>(() => new Ledger([1, 2], [overLimit]));
     }
+
+    [Fact]
+    public void Replay_preserves_legacy_events_and_validates_incoming_revisions()
+    {
+        var longLabel = new string('x', Ledger.MaxLabelLength + 1);
+        var legacy = new LedgerEvent(1, DateTimeOffset.UnixEpoch,
+            new(Guid.Empty, longLabel, 1, 100, SplitMode.Equal, [new(1, 1), new(2, 0)]));
+
+        var replayed = Ledger.Replay([1, 2], [legacy]);
+        Assert.Equal(50, replayed.Balances[1]);
+        Assert.Equal(-50, replayed.Balances[2]);
+
+        var validEdit = new LedgerEvent(2, DateTimeOffset.UnixEpoch,
+            new(Guid.Empty, "Short", 1, 200, SplitMode.Equal, [new(1, 1), new(2, 1)]));
+        var corrected = Ledger.Replay([1, 2], [legacy], validEdit);
+        Assert.Equal(100, corrected.Balances[1]);
+        Assert.Equal(-100, corrected.Balances[2]);
+        Assert.Equal(new long[] { 50, 50 }, corrected.Explain(1).Select(e => e.Change));
+
+        var longEdit = validEdit with { Expense = validEdit.Expense with { Label = longLabel } };
+        Assert.Throws<ArgumentException>(() => Ledger.Replay([1, 2], [legacy], longEdit));
+
+        var zeroEqualEdit = validEdit with { Expense = validEdit.Expense with { Parts = [new(1, 1), new(2, 0)] } };
+        Assert.Throws<ArgumentException>(() => Ledger.Replay([1, 2], [legacy], zeroEqualEdit));
+
+        var zeroSharesLegacy = new LedgerEvent(1, DateTimeOffset.UnixEpoch,
+            new(Guid.Empty, "Shares", 1, 100, SplitMode.Shares, [new(1, 1), new(2, 0)]));
+        Assert.Throws<ArgumentException>(() => Ledger.Replay([1, 2], [zeroSharesLegacy]));
+    }
 }

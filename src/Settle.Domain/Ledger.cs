@@ -17,6 +17,14 @@ public sealed class Ledger
     public IEnumerable<Entry> Explain(int member) => entries.Where(e => e.Member == member);
 
     public Ledger(IEnumerable<int> members, IEnumerable<LedgerEvent> events)
+        : this(members, events, strictHistory: true, incoming: null) { }
+
+    public static Ledger Replay(IEnumerable<int> members, IEnumerable<LedgerEvent> history,
+        LedgerEvent? incoming = null) =>
+        new(members, history, strictHistory: false, incoming);
+
+    private Ledger(IEnumerable<int> members, IEnumerable<LedgerEvent> events, bool strictHistory,
+        LedgerEvent? incoming)
     {
         ArgumentNullException.ThrowIfNull(members);
         ArgumentNullException.ThrowIfNull(events);
@@ -26,25 +34,27 @@ public sealed class Ledger
                 throw new ArgumentException("Each group member needs a different id.");
         }
         foreach (var item in events)
-            Apply(item);
+            Apply(item, strictHistory);
+        if (incoming is not null)
+            Apply(incoming, strict: true);
         Balances = balances.AsReadOnly();
     }
 
-    private Dictionary<int, long> Net(Expense expense)
+    private Dictionary<int, long> Net(Expense expense, bool strict)
     {
         ArgumentNullException.ThrowIfNull(expense.Parts);
         if (string.IsNullOrWhiteSpace(expense.Label) || !balances.ContainsKey(expense.Payer) ||
             expense.Parts.Any(p => !balances.ContainsKey(p.Member)))
             throw new ArgumentException("Choose group members and give the expense a name.");
-        if (expense.Label.Trim().Length > MaxLabelLength)
+        if (strict && expense.Label.Trim().Length > MaxLabelLength)
             throw new ArgumentException($"Keep the expense name within {MaxLabelLength} characters.");
-        var net = Allocator.Split(expense.Id, expense.Total, expense.Mode, expense.Parts)
+        var net = Allocator.Split(expense.Id, expense.Total, expense.Mode, expense.Parts, allowZeroEqual: !strict)
             .ToDictionary(a => a.Member, a => -a.Minor);
         net[expense.Payer] = net.GetValueOrDefault(expense.Payer) + expense.Total;
         return net;
     }
 
-    private void Apply(LedgerEvent item)
+    private void Apply(LedgerEvent item, bool strict)
     {
         ArgumentNullException.ThrowIfNull(item);
         ArgumentNullException.ThrowIfNull(item.Expense);
@@ -53,8 +63,8 @@ public sealed class Ledger
         if (item.Revision != (previous?.Revision ?? 0) + 1)
             throw new ArgumentException("This expense has a missing or repeated revision.");
 
-        var before = previous is null ? new Dictionary<int, long>() : Net(previous.Expense);
-        var after = Net(expense);
+        var before = previous is null ? new Dictionary<int, long>() : Net(previous.Expense, strict: false);
+        var after = Net(expense, strict);
         foreach (var member in before.Keys.Union(after.Keys))
         {
             var delta = after.GetValueOrDefault(member) - before.GetValueOrDefault(member);

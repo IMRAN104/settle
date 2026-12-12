@@ -273,6 +273,55 @@ public sealed class BookStoreTests : IDisposable
         await Assert.ThrowsAsync<ArgumentException>(() => store.Create("Too many", overRoster));
     }
 
+    [Fact]
+    public async Task Pre_upgrade_book_with_long_label_and_zero_equal_portion_can_be_opened_and_corrected()
+    {
+        await store.Initialize();
+        var groupId = await store.Create("Legacy flat", "Asha, Bina");
+        var legacyId = Guid.NewGuid();
+        var longLabel = new string('L', Ledger.MaxLabelLength + 1);
+        var recorded = new DateTimeOffset(2025, 1, 10, 12, 0, 0, TimeSpan.Zero);
+        var legacyEvent = new LedgerEvent(1, recorded,
+            new(legacyId, longLabel, 1, 100, SplitMode.Equal, [new(1, 1), new(2, 0)]));
+
+        await using (var context = await db.Factory.CreateDbContextAsync())
+        {
+            context.Bills.Add(BillRow.From(groupId, legacyEvent));
+            await context.SaveChangesAsync();
+        }
+
+        var opened = await store.Read(groupId);
+        Assert.NotNull(opened);
+        Assert.Equal(longLabel, Assert.Single(opened.Ledger.Expenses).Expense.Label);
+        Assert.Equal(50, opened.Ledger.Balances[1]);
+        Assert.Equal(-50, opened.Ledger.Balances[2]);
+
+        var stillLong = new LedgerEvent(2, recorded.AddMinutes(1),
+            new(legacyId, longLabel, 1, 200, SplitMode.Equal, [new(1, 1), new(2, 1)]));
+        await Assert.ThrowsAsync<ArgumentException>(() => store.Append(groupId, stillLong));
+
+        var stillZero = new LedgerEvent(2, recorded.AddMinutes(1),
+            new(legacyId, "Fixed label", 1, 200, SplitMode.Equal, [new(1, 1), new(2, 0)]));
+        await Assert.ThrowsAsync<ArgumentException>(() => store.Append(groupId, stillZero));
+
+        var correction = new LedgerEvent(2, recorded.AddMinutes(2),
+            new(legacyId, "Fixed label", 1, 200, SplitMode.Equal, [new(1, 1), new(2, 1)]));
+        await store.Append(groupId, correction);
+
+        var secondExpense = new LedgerEvent(1, recorded.AddMinutes(3),
+            new(Guid.NewGuid(), "Water", 2, 60, SplitMode.Equal, [new(1, 1), new(2, 1)]));
+        await store.Append(groupId, secondExpense);
+
+        var updated = await store.Read(groupId);
+        Assert.NotNull(updated);
+        Assert.Equal(2, updated.Ledger.Expenses.Count());
+        var repaired = updated.Ledger.Expenses.First(e => e.Expense.Id == legacyId);
+        Assert.Equal(2, repaired.Revision);
+        Assert.Equal("Fixed label", repaired.Expense.Label);
+        Assert.Equal(70, updated.Ledger.Balances[1]);
+        Assert.Equal(-70, updated.Ledger.Balances[2]);
+    }
+
     private sealed class FailBillInsertInterceptor(Func<Exception> createException) : DbCommandInterceptor
     {
         public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
