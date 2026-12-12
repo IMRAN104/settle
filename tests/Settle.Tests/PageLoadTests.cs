@@ -156,6 +156,19 @@ public sealed class PageLoadTests : IDisposable
         Assert.Empty(host.UnhandledExceptions);
     }
 
+    [Fact]
+    public async Task Renderer_propagates_synchronous_mount_and_render_setup_failures()
+    {
+        await using var host = CreateRenderer(realFactory);
+
+        var mountFailure = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => host.BeginMountAsync<FailingComponent>(new Dictionary<string, object?>()));
+        Assert.Equal("Setup failed.", mountFailure.Message);
+
+        await Assert.ThrowsAnyAsync<Exception>(
+            () => host.BeginRenderAsync(0, null!));
+    }
+
     private async Task<int> SeedTwoGroupsAsync()
     {
         var seed = new BookStore(realFactory, NullLogger<BookStore>.Instance);
@@ -193,6 +206,12 @@ public sealed class PageLoadTests : IDisposable
         }
     }
 
+    private sealed class FailingComponent : IComponent
+    {
+        public void Attach(RenderHandle renderHandle) => throw new InvalidOperationException("Setup failed.");
+        public Task SetParametersAsync(ParameterView parameters) => Task.CompletedTask;
+    }
+
     private sealed class StubNavigationManager : NavigationManager
     {
         public StubNavigationManager() => Initialize("http://localhost/", "http://localhost/");
@@ -219,28 +238,23 @@ public sealed class PageLoadTests : IDisposable
         }
 
         public Task<(int Id, Task Render)> BeginMountAsync<TComponent>(IDictionary<string, object?> parameters)
-            where TComponent : IComponent
-        {
-            var started = new TaskCompletionSource<(int, Task)>(TaskCreationOptions.RunContinuationsAsynchronously);
-            _ = Dispatcher.InvokeAsync(() =>
+            where TComponent : IComponent =>
+            Dispatcher.InvokeAsync(() =>
             {
                 var component = InstantiateComponent(typeof(TComponent));
                 var id = AssignRootComponentId(component);
                 var render = RenderRootComponentAsync(id, ParameterView.FromDictionary(parameters));
-                started.SetResult((id, render));
+                return (id, render);
             });
-            return started.Task;
-        }
 
-        public Task<Task> BeginRenderAsync(int componentId, IDictionary<string, object?> parameters)
+        public async Task<Task> BeginRenderAsync(int componentId, IDictionary<string, object?> parameters)
         {
-            var started = new TaskCompletionSource<Task>(TaskCreationOptions.RunContinuationsAsynchronously);
-            _ = Dispatcher.InvokeAsync(() =>
+            Task? render = null;
+            await Dispatcher.InvokeAsync(() =>
             {
-                var render = RenderRootComponentAsync(componentId, ParameterView.FromDictionary(parameters));
-                started.SetResult(render);
+                render = RenderRootComponentAsync(componentId, ParameterView.FromDictionary(parameters));
             });
-            return started.Task;
+            return render!;
         }
 
         public Task<string> GetTextAsync(int componentId) => Dispatcher.InvokeAsync(() =>
