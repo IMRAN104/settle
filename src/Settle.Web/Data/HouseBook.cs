@@ -138,16 +138,23 @@ public sealed class BookStore(IDbContextFactory<HouseBook> factory, ILogger<Book
                 id, next.Expense.Id, next.Revision, sqlite.SqliteErrorCode, sqlite.SqliteExtendedErrorCode);
             throw new EditConflictException(Stale, ex);
         }
-        catch (SqliteException ex) when (ex.SqliteErrorCode == 5)
+        catch (Exception ex) when (AsBusy(ex) is { } sqlite)
         {
             logger.LogWarning(ex,
                 "Database busy saving group {GroupId} expense {ExpenseId} revision {Revision} (SQLite {ErrorCode}/{ExtendedErrorCode}).",
-                id, next.Expense.Id, next.Revision, ex.SqliteErrorCode, ex.SqliteExtendedErrorCode);
+                id, next.Expense.Id, next.Revision, sqlite.SqliteErrorCode, sqlite.SqliteExtendedErrorCode);
             throw new EditConflictException("The book is busy. Try saving again.", ex);
         }
     }
 
     private const string Stale = "Someone changed this expense. Reopen it to see the latest version.";
+
+    private static SqliteException? AsBusy(Exception ex) => ex switch
+    {
+        SqliteException { SqliteErrorCode: 5 } sqlite => sqlite,
+        DbUpdateException { InnerException: SqliteException { SqliteErrorCode: 5 } sqlite } => sqlite,
+        _ => null
+    };
 
     private static async Task<LedgerEvent[]> History(HouseBook db, int id)
     {

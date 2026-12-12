@@ -1,5 +1,7 @@
+using System.Data.Common;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Settle.Domain;
@@ -177,5 +179,89 @@ public sealed class BookStoreTests : IDisposable
             await context.Database.ExecuteSqlRawAsync("UPDATE Bills SET Portions = 'null' WHERE Id = 1");
         }
         await Assert.ThrowsAsync<InvalidDataException>(() => store.Read(1));
+    }
+
+    [Fact]
+    public async Task Concurrent_initialize_seeds_Mirpur_once_without_errors()
+    {
+        await using (var context = await db.Factory.CreateDbContextAsync())
+            await context.Database.EnsureCreatedAsync();
+
+        var tasks = Enumerable.Range(0, 8)
+            .Select(_ => Task.Run(() => db.CreateStore().Initialize()))
+            .ToArray();
+        await Task.WhenAll(tasks);
+
+        var house = Assert.Single(await store.List());
+        Assert.Equal("Mirpur Mess", house.Name);
+        var book = await store.Read(house.Id);
+        Assert.NotNull(book);
+        Assert.Equal(3, book.Ledger.Expenses.Count());
+    }
+
+    [Fact]
+    public async Task Append_translates_db_update_wrapping_sqlite_unique_and_busy_errors()
+    {
+        await store.Initialize();
+        var bazar = Mirpur.OpeningEvents().First();
+
+        var uniqueLogger = new CaptureLogger<BookStore>();
+        await using var uniqueServices = new ServiceCollection()
+            .AddDbContextFactory<HouseBook>(o => o.UseSqlite($"Data Source={db.Path}")
+                .AddInterceptors(new FailBillInsertInterceptor(() => new SqliteException("UNIQUE constraint failed", 19, 2067))))
+            .BuildServiceProvider();
+        var uniqueStore = new BookStore(uniqueServices.GetRequiredService<IDbContextFactory<HouseBook>>(), uniqueLogger);
+
+        var uniqueEx = await Assert.ThrowsAsync<EditConflictException>(() => uniqueStore.Append(1, Correction(bazar, 2, 91000)));
+        Assert.Equal("Someone changed this expense. Reopen it to see the latest version.", uniqueEx.Message);
+        Assert.IsType<DbUpdateException>(uniqueEx.InnerException);
+        var uniqueLog = Assert.Single(uniqueLogger.Entries);
+        Assert.Equal(LogLevel.Warning, uniqueLog.Level);
+        Assert.Contains("19/2067", uniqueLog.Message);
+
+        var busyLogger = new CaptureLogger<BookStore>();
+        await using var busyServices = new ServiceCollection()
+            .AddDbContextFactory<HouseBook>(o => o.UseSqlite($"Data Source={db.Path}")
+                .AddInterceptors(new FailBillInsertInterceptor(() => new SqliteException("database is locked", 5))))
+            .BuildServiceProvider();
+        var busyStore = new BookStore(busyServices.GetRequiredService<IDbContextFactory<HouseBook>>(), busyLogger);
+
+        var busyEx = await Assert.ThrowsAsync<EditConflictException>(() => busyStore.Append(1, Correction(bazar, 2, 92000)));
+        Assert.Equal("The book is busy. Try saving again.", busyEx.Message);
+        Assert.IsType<DbUpdateException>(busyEx.InnerException);
+        var busyLog = Assert.Single(busyLogger.Entries);
+        Assert.Equal(LogLevel.Warning, busyLog.Level);
+        Assert.Contains("5/", busyLog.Message);
+
+        var otherLogger = new CaptureLogger<BookStore>();
+        await using var otherServices = new ServiceCollection()
+            .AddDbContextFactory<HouseBook>(o => o.UseSqlite($"Data Source={db.Path}")
+                .AddInterceptors(new FailBillInsertInterceptor(() => new SqliteException("NOT NULL constraint failed", 19, 1299))))
+            .BuildServiceProvider();
+        var otherStore = new BookStore(otherServices.GetRequiredService<IDbContextFactory<HouseBook>>(), otherLogger);
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => otherStore.Append(1, Correction(bazar, 2, 93000)));
+        Assert.Empty(otherLogger.Entries);
+    }
+
+    private sealed class FailBillInsertInterceptor(Func<Exception> createException) : DbCommandInterceptor
+    {
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.Contains("INSERT INTO \"Bills\"", StringComparison.OrdinalIgnoreCase))
+                throw createException();
+            return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
+        }
+
+        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.Contains("INSERT INTO \"Bills\"", StringComparison.OrdinalIgnoreCase))
+                throw createException();
+            return base.NonQueryExecutingAsync(command, eventData, result, cancellationToken);
+        }
     }
 }
