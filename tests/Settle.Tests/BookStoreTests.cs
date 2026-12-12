@@ -2,7 +2,6 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 using Settle.Domain;
 using Settle.Web.Data;
 using Xunit;
@@ -11,25 +10,12 @@ namespace Settle.Tests;
 
 public sealed class BookStoreTests : IDisposable
 {
-    private readonly string path = Path.Combine(Path.GetTempPath(), $"settle-{Guid.NewGuid():N}.db");
-    private readonly ServiceProvider services;
+    private readonly TempDatabase db = new("settle");
     private readonly BookStore store;
 
-    public BookStoreTests()
-    {
-        services = new ServiceCollection()
-            .AddDbContextFactory<HouseBook>(o => o.UseSqlite($"Data Source={path}"))
-            .BuildServiceProvider();
-        store = new BookStore(services.GetRequiredService<IDbContextFactory<HouseBook>>(), NullLogger<BookStore>.Instance);
-    }
+    public BookStoreTests() => store = db.CreateStore();
 
-    public void Dispose()
-    {
-        services.Dispose();
-        SqliteConnection.ClearAllPools();
-        foreach (var file in new[] { path, path + "-wal", path + "-shm" })
-            File.Delete(file);
-    }
+    public void Dispose() => db.Dispose();
 
     private static LedgerEvent Correction(LedgerEvent item, int revision, long total) =>
         item with { Revision = revision, Expense = item.Expense with { Total = total } };
@@ -112,19 +98,21 @@ public sealed class BookStoreTests : IDisposable
             try
             {
                 await t;
-                return true;
+                return (Saved: true, Message: (string?)null);
             }
-            catch (EditConflictException)
+            catch (EditConflictException ex)
             {
-                return false;
+                return (Saved: false, Message: (string?)ex.Message);
             }
         }));
 
-        Assert.Equal(1, outcome.Count(saved => saved));
+        Assert.Equal(1, outcome.Count(o => o.Saved));
+        Assert.All(outcome.Where(o => !o.Saved), o =>
+            Assert.Equal("Someone changed this expense. Reopen it to see the latest version.", o.Message));
         var book = await store.Read(1);
         var edited = book!.Ledger.Expenses.First();
         Assert.Equal(2, edited.Revision);
-        Assert.Equal(90000 + Array.IndexOf(outcome, true) + 1, edited.Expense.Total);
+        Assert.Equal(90000 + Array.FindIndex(outcome, o => o.Saved) + 1, edited.Expense.Total);
     }
 
     [Fact]
@@ -133,20 +121,23 @@ public sealed class BookStoreTests : IDisposable
         await store.Initialize();
         var logger = new CaptureLogger<BookStore>();
         await using var shortServices = new ServiceCollection()
-            .AddDbContextFactory<HouseBook>(o => o.UseSqlite($"Data Source={path};Default Timeout=1"))
+            .AddDbContextFactory<HouseBook>(o => o.UseSqlite($"Data Source={db.Path};Default Timeout=1"))
             .BuildServiceProvider();
         var busyStore = new BookStore(shortServices.GetRequiredService<IDbContextFactory<HouseBook>>(), logger);
 
-        await using var blocker = new SqliteConnection($"Data Source={path}");
+        await using var blocker = new SqliteConnection($"Data Source={db.Path}");
         await blocker.OpenAsync();
         await using var tx = blocker.BeginTransaction(deferred: false);
 
         var bazar = Mirpur.OpeningEvents().First();
         var ex = await Assert.ThrowsAsync<EditConflictException>(() => busyStore.Append(1, Correction(bazar, 2, 95000)));
+        Assert.Equal("The book is busy. Try saving again.", ex.Message);
         var inner = Assert.IsType<SqliteException>(ex.InnerException);
         Assert.Equal(5, inner.SqliteErrorCode);
-        var entry = Assert.Single(logger.Messages);
-        Assert.Contains("5/", entry);
+        var entry = Assert.Single(logger.Entries);
+        Assert.Equal(LogLevel.Warning, entry.Level);
+        Assert.Same(inner, entry.Exception);
+        Assert.Contains("5/", entry.Message);
     }
 
     [Fact]
@@ -173,14 +164,5 @@ public sealed class BookStoreTests : IDisposable
         await store.Create("Banani mess", "Rana, Tariq");
         var names = (await store.List()).Select(h => h.Name).ToArray();
         Assert.Equal(new[] { "Banani mess", "Mirpur Mess", "Uttara flat" }, names);
-    }
-
-    private sealed class CaptureLogger<T> : ILogger<T>
-    {
-        public List<string> Messages { get; } = [];
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-        public bool IsEnabled(LogLevel logLevel) => true;
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
-            Func<TState, Exception?, string> formatter) => Messages.Add(formatter(state, exception));
     }
 }
