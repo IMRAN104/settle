@@ -24,8 +24,11 @@ public sealed class BookStore(IDbContextFactory<HouseBook> factory, ILogger<Book
     public async Task Initialize()
     {
         await using var db = await factory.CreateDbContextAsync();
+        await db.Database.OpenConnectionAsync();
+        var connection = (SqliteConnection)db.Database.GetDbConnection();
+        await using var transaction = connection.BeginTransaction(deferred: false);
+        await db.Database.UseTransactionAsync(transaction);
         await db.Database.EnsureCreatedAsync();
-        await using var transaction = await db.Database.BeginTransactionAsync();
         if (await db.Houses.AnyAsync()) return;
         var house = Mirpur.House();
         db.Add(house);

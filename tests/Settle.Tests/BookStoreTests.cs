@@ -185,19 +185,25 @@ public sealed class BookStoreTests : IDisposable
     [Fact]
     public async Task Concurrent_initialize_seeds_Mirpur_once_without_errors()
     {
-        await using (var context = await db.Factory.CreateDbContextAsync())
-            await context.Database.EnsureCreatedAsync();
-
+        Assert.False(File.Exists(db.Path));
+        var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var tasks = Enumerable.Range(0, 8)
-            .Select(_ => Task.Run(() => db.CreateStore().Initialize()))
+            .Select(_ => Task.Run(async () =>
+            {
+                await start.Task;
+                await db.CreateStore().Initialize();
+            }))
             .ToArray();
+        start.SetResult();
         await Task.WhenAll(tasks);
 
         var house = Assert.Single(await store.List());
         Assert.Equal("Mirpur Mess", house.Name);
+        Assert.Equal(Mirpur.Members, house.People);
         var book = await store.Read(house.Id);
         Assert.NotNull(book);
         Assert.Equal(3, book.Ledger.Expenses.Count());
+        Assert.Equal(80000, book.Ledger.Balances[1]);
     }
 
     [Fact]
