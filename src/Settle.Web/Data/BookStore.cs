@@ -73,6 +73,7 @@ public sealed class BookStore(IDbContextFactory<HouseBook> factory, ILogger<Book
     {
         ArgumentNullException.ThrowIfNull(next);
         ArgumentNullException.ThrowIfNull(next.Expense);
+        var normalized = next with { Expense = next.Expense with { Label = next.Expense.Label?.Trim() ?? "" } };
         await using var db = await factory.CreateDbContextAsync();
         await db.Database.OpenConnectionAsync();
         try
@@ -85,10 +86,10 @@ public sealed class BookStore(IDbContextFactory<HouseBook> factory, ILogger<Book
             var house = await db.Houses.SingleOrDefaultAsync(h => h.Id == id)
                 ?? throw new ArgumentException("This group no longer exists.");
             var history = await History(db, id);
-            if (history.Count(e => e.Expense.Id == next.Expense.Id) != next.Revision - 1)
+            if (history.Count(e => e.Expense.Id == normalized.Expense.Id) != normalized.Revision - 1)
                 throw new EditConflictException(Stale);
-            _ = Ledger.Replay(house.MemberIds, history, next);
-            db.Add(BillRow.From(id, next));
+            _ = Ledger.Replay(house.MemberIds, history, normalized);
+            db.Add(BillRow.From(id, normalized));
             await db.SaveChangesAsync();
             await transaction.CommitAsync();
         }

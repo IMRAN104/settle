@@ -131,6 +131,9 @@ public class LedgerTests
 
         var overLimit = atLimit with { Expense = atLimit.Expense with { Label = new string('a', Ledger.MaxLabelLength + 1) } };
         Assert.Throws<ArgumentException>(() => new Ledger([1, 2], [overLimit]));
+
+        var paddedOverLimit = atLimit with { Expense = atLimit.Expense with { Label = $" {new string('a', Ledger.MaxLabelLength)} " } };
+        Assert.Throws<ArgumentException>(() => new Ledger([1, 2], [paddedOverLimit]));
     }
 
     [Fact]

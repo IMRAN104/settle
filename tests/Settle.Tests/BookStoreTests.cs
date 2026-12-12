@@ -322,6 +322,30 @@ public sealed class BookStoreTests : IDisposable
         Assert.Equal(-70, updated.Ledger.Balances[2]);
     }
 
+    [Fact]
+    public async Task Append_trims_expense_label_before_validating_and_persisting()
+    {
+        await store.Initialize();
+        var groupId = await store.Create("Label test", "Asha, Bina");
+        var maxLabel = new string('a', Ledger.MaxLabelLength);
+        var paddedAtLimit = new LedgerEvent(1, DateTimeOffset.UnixEpoch,
+            new(Guid.NewGuid(), $"  {maxLabel}  ", 1, 100, SplitMode.Equal, [new(1, 1), new(2, 1)]));
+
+        await store.Append(groupId, paddedAtLimit);
+
+        var book = await store.Read(groupId);
+        Assert.NotNull(book);
+        Assert.Equal(maxLabel, Assert.Single(book.Ledger.Expenses).Expense.Label);
+
+        var paddedOverLimit = new LedgerEvent(1, DateTimeOffset.UnixEpoch,
+            new(Guid.NewGuid(), $"  {new string('b', Ledger.MaxLabelLength + 1)}  ", 1, 100, SplitMode.Equal, [new(1, 1), new(2, 1)]));
+        await Assert.ThrowsAsync<ArgumentException>(() => store.Append(groupId, paddedOverLimit));
+
+        var nullLabel = new LedgerEvent(1, DateTimeOffset.UnixEpoch,
+            new(Guid.NewGuid(), null!, 1, 100, SplitMode.Equal, [new(1, 1), new(2, 1)]));
+        await Assert.ThrowsAsync<ArgumentException>(() => store.Append(groupId, nullLabel));
+    }
+
     private sealed class FailBillInsertInterceptor(Func<Exception> createException) : DbCommandInterceptor
     {
         public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
