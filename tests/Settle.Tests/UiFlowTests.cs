@@ -341,4 +341,65 @@ public sealed class UiFlowTests : IDisposable
         Assert.Single(group!.Ledger.Expenses, e => e.Expense.Label == "Once only");
         Assert.Empty(host.UnhandledExceptions);
     }
+
+    [Fact]
+    public async Task Group_renders_unavailable_empty_state_and_greedy_caption()
+    {
+        var store = db.CreateStore();
+        await store.Initialize();
+        var emptyId = await store.Create("Empty house", "Asha, Bina");
+        var largeId = await store.Create("Ten house", "M1, M2, M3, M4, M5, M6, M7, M8, M9, M10");
+        await store.Append(largeId, new(1, DateTimeOffset.UnixEpoch,
+            new(Guid.NewGuid(), "Big dinner", 1, 10000, SplitMode.Equal,
+                Enumerable.Range(1, 10).Select(m => new Portion(m, 1)).ToArray())));
+
+        var nav = new TestNavigationManager("http://localhost/groups/999");
+        await using var host = db.CreateHost(nav);
+        var rootId = await host.MountAsync<Routes>();
+        Assert.Contains("Group unavailable", await host.WaitForTextAsync(rootId, "Group unavailable"));
+
+        await host.NavigateAsync(nav, $"http://localhost/groups/{emptyId}");
+        var emptyText = await host.WaitForTextAsync(rootId, "Empty house");
+        Assert.Contains("No expenses recorded yet.", emptyText);
+        Assert.Contains("Fewest transfers for this group.", emptyText);
+        Assert.Contains("Everyone is settled.", emptyText);
+
+        await host.NavigateAsync(nav, $"http://localhost/groups/{largeId}");
+        var largeText = await host.WaitForTextAsync(rootId, "Ten house");
+        Assert.Contains("Largest balances matched first.", largeText);
+        Assert.Empty(host.UnhandledExceptions);
+    }
+
+    [Fact]
+    public async Task Explain_renders_unavailable_and_member_entries()
+    {
+        await db.CreateStore().Initialize();
+
+        var nav = new TestNavigationManager("http://localhost/groups/1/balances/99");
+        await using var host = db.CreateHost(nav);
+        var rootId = await host.MountAsync<Routes>();
+        Assert.Contains("Member unavailable", await host.WaitForTextAsync(rootId, "Member unavailable"));
+
+        await host.NavigateAsync(nav, "http://localhost/groups/999/balances/1");
+        Assert.Contains("Member unavailable", await host.WaitForTextAsync(rootId, "Member unavailable"));
+
+        await host.NavigateAsync(nav, "http://localhost/groups/1/balances/2");
+        var text = await host.WaitForTextAsync(rootId, "Rafi's balance");
+        Assert.Contains("Tk 66.66", text);
+        Assert.Contains("Friday bazar", text);
+        Assert.Contains("-333.34", text);
+        Assert.Empty(host.UnhandledExceptions);
+    }
+
+    [Fact]
+    public async Task Routes_renders_not_found_for_unknown_path()
+    {
+        await db.CreateStore().Initialize();
+
+        var nav = new TestNavigationManager("http://localhost/no-such-route");
+        await using var host = db.CreateHost(nav);
+        var rootId = await host.MountAsync<Routes>();
+        Assert.Contains("Page missing", await host.WaitForTextAsync(rootId, "Page missing"));
+        Assert.Empty(host.UnhandledExceptions);
+    }
 }
