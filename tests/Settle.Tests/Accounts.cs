@@ -68,6 +68,8 @@ public class Accounts
         Assert.Throws<ArgumentException>(() => Money.Parse("0.00"));
         Assert.Throws<ArgumentNullException>(() => Money.Parse(null!));
         Assert.Equal(long.MaxValue, Money.Parse(Money.Format(long.MaxValue)));
+        Assert.Equal("-0.01", Money.Format(-1));
+        Assert.Equal("0.00", Money.Format(0));
     }
 
     private static Expense RandomExpense(Random random, Guid id, int[] members)

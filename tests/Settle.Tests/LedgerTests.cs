@@ -107,4 +107,17 @@ public class LedgerTests
         var c = WithId(Bill(1, 1, 2, 2), 3);
         Assert.Throws<OverflowException>(() => new Ledger([1, 2], [a, b, c]));
     }
+
+    [Fact]
+    public void Null_events_expenses_and_parts_are_rejected_and_empty_ledger_is_allowed()
+    {
+        var empty = new Ledger([], []);
+        Assert.Empty(empty.Balances);
+        Assert.Empty(empty.Expenses);
+
+        Assert.Throws<ArgumentNullException>(() => new Ledger([1, 2], [null!]));
+        Assert.Throws<ArgumentNullException>(() => new Ledger([1, 2], [new LedgerEvent(1, DateTimeOffset.UnixEpoch, null!)]));
+        var noParts = new LedgerEvent(1, DateTimeOffset.UnixEpoch, new(Guid.Empty, "Rent", 1, 100, SplitMode.Equal, null!));
+        Assert.Throws<ArgumentNullException>(() => new Ledger([1, 2], [noParts]));
+    }
 }
