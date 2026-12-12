@@ -72,6 +72,10 @@ The domain project has no database or web dependencies. The Blazor Interactive S
 
 I left out auth, multiple currencies and FX, receipt OCR, notifications and a mobile app. This version assumes a trusted household, one currency and a shared book in the browser. There is no way to delete an expense yet. To cancel one, correct it to a bill the payer covers alone.
 
+## Documentation
+
+Architecture, design decisions, limitations, and an interview guide live in [docs/](docs/README.md).
+
 ## License
 
 Settle is available under the [MIT license](LICENSE).
