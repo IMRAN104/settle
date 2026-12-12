@@ -23,7 +23,7 @@ dotnet test --no-build
 dotnet run --project src/Settle.Web --no-build
 ```
 
-Open [Settle on localhost](http://localhost:5080). On the first run, the app creates `src/Settle.Web/settle.db` and fills **Mirpur Mess** with four members and their opening expenses. Later runs open the same book. To keep the database elsewhere, set `ConnectionStrings__Settle` to a SQLite connection string such as `Data Source=/data/settle.db`.
+Open [Settle on localhost](http://localhost:5080). On the first run, the app creates `settle.db` in its working directory (`src/Settle.Web/settle.db` with the `dotnet run` command above) and fills **Mirpur Mess** with four members and their opening expenses. Later runs open the same book. To keep the database elsewhere, set `ConnectionStrings__Settle` to a SQLite connection string such as `Data Source=/data/settle.db`.
 
 For Docker, run `docker compose up --build` and open the same address. The Compose file runs one web container and keeps SQLite in the `ledger` volume.
 
@@ -68,7 +68,7 @@ flowchart LR
 
 Money lives in signed 64-bit minor units. A single expense is capped at half the 64-bit range, so a correction that moves a whole bill to another payer still fits. Allocation uses wider integer products so multiplying a large amount by a weight cannot overflow before division. Seeded randomized tests cover all split modes, replay corrections across the ledger and apply the proposed transfers. Integration tests run the store against a temporary SQLite file, including concurrent edits of one expense. A separate zero-sum partition calculation checks the exact planner on small random groups.
 
-The domain project has no database or web dependencies. The Blazor Interactive Server app replays one group's SQLite events when it opens the book. That keeps the audit path short, at the cost of reading more rows as the history grows. The settlement plan is only a suggestion; Settle does not move money or record bank payments.
+The domain project has no database or web dependencies. The Blazor Interactive Server app replays one group's SQLite events when it opens or saves to the book. That keeps the audit path short, at the cost of reading more rows as the history grows. The settlement plan is only a suggestion; Settle does not move money or record bank payments.
 
 I left out auth, multiple currencies and FX, receipt OCR, notifications and a mobile app. This version assumes a trusted household, one currency and a shared book in the browser. There is no way to delete an expense yet. To cancel one, correct it to a bill the payer covers alone.
 
