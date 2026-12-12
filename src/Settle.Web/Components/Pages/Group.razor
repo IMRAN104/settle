@@ -1,7 +1,8 @@
 @page "/groups/{Id:int}"
 @inject BookStore Store
 <PageTitle>@(book?.House.Name ?? "Group") | Settle</PageTitle>
-@if (book is null) { <h1>Group unavailable</h1> }
+@if (!loaded) { <p class="muted">Loading...</p> }
+else if (book is null) { <h1>Group unavailable</h1> }
 else
 {
     <div class="heading"><h1>@book.House.Name</h1><a class="button" href="/groups/@Id/new">Add expense</a></div>
@@ -42,9 +43,14 @@ else
     [Parameter] public int Id { get; set; }
     GroupBook? book;
     Transfer[] plan = [];
+    bool loaded;
     protected override async Task OnParametersSetAsync()
     {
+        loaded = false;
+        book = null;
+        plan = [];
         book = await Store.Read(Id);
         plan = book is null ? [] : Planner.Plan(book.Ledger.Balances);
+        loaded = true;
     }
 }

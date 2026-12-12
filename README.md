@@ -10,6 +10,8 @@ In Bangladesh, people in shared bachelor mess houses often keep the rent, bazar 
 
 I built Settle so I could answer two questions at the end of the month. Where did my number come from? Who do I need to pay? Each expense accounts for its full amount, each correction leaves the old entry in place, and a small household gets the fewest transfers needed to settle up.
 
+![Mirpur Mess group book showing expenses, member balances, and settlement plan](docs/mirpur-book.png)
+
 ## Run locally
 
 Install the .NET 10 SDK. From the directory containing `Settle.sln`, run these commands.

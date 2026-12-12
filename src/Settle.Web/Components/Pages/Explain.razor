@@ -1,7 +1,8 @@
 @page "/groups/{Id:int}/balances/{Member:int}"
 @inject BookStore Store
 <PageTitle>Balance history | Settle</PageTitle>
-@if (book is null || !book.Ledger.Balances.ContainsKey(Member)) { <h1>Member unavailable</h1> }
+@if (!loaded) { <p class="muted">Loading...</p> }
+else if (book is null || !book.Ledger.Balances.ContainsKey(Member)) { <h1>Member unavailable</h1> }
 else
 {
     <a href="/groups/@Id">@book.House.Name</a>
@@ -18,5 +19,12 @@ else
     [Parameter] public int Id { get; set; }
     [Parameter] public int Member { get; set; }
     GroupBook? book;
-    protected override async Task OnParametersSetAsync() => book = await Store.Read(Id);
+    bool loaded;
+    protected override async Task OnParametersSetAsync()
+    {
+        loaded = false;
+        book = null;
+        book = await Store.Read(Id);
+        loaded = true;
+    }
 }

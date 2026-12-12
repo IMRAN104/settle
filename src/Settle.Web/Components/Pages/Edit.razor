@@ -4,7 +4,8 @@
 @inject BookStore Store
 @inject NavigationManager Nav
 <PageTitle>@Title | Settle</PageTitle>
-@if (book is null || missing) { <h1>Expense unavailable</h1> }
+@if (!loaded) { <p class="muted">Loading...</p> }
+else if (book is null || missing) { <h1>Expense unavailable</h1> }
 else
 {
     <a href="/groups/@GroupId">@book.House.Name</a>
@@ -39,7 +40,7 @@ else
     string Unit => mode switch { SplitMode.Shares => "Shares", SplitMode.Exact => "Taka", _ => "Percent" };
     string label = "", amount = "";
     int payer, revision;
-    bool missing, saving;
+    bool loaded, missing, saving;
     Guid expenseId;
     SplitMode mode;
     string? error;
@@ -61,8 +62,15 @@ else
 
     protected override async Task OnParametersSetAsync()
     {
+        loaded = false;
+        book = null;
+        missing = false;
         book = await Store.Read(GroupId);
-        if (book is null) return;
+        if (book is null)
+        {
+            loaded = true;
+            return;
+        }
         var last = book.Ledger.Expenses.SingleOrDefault(e => e.Expense.Id == ExpenseId);
         missing = ExpenseId.HasValue && last is null;
         var expense = last?.Expense;
@@ -74,15 +82,18 @@ else
         mode = expense?.Mode ?? SplitMode.Equal;
         error = null;
         people = book.Members.Select(i => new Person(i)).ToArray();
-        if (expense is null) return;
-        foreach (var person in people)
+        if (expense is not null)
         {
-            var part = expense.Parts.SingleOrDefault(p => p.Member == person.Id);
-            person.Included = part is not null;
-            person.Value = mode is SplitMode.Exact or SplitMode.Percent
-                ? (part is null ? "" : Money.Format(part.Value))
-                : (part?.Value ?? 1).ToString(CultureInfo.InvariantCulture);
+            foreach (var person in people)
+            {
+                var part = expense.Parts.SingleOrDefault(p => p.Member == person.Id);
+                person.Included = part is not null;
+                person.Value = mode is SplitMode.Exact or SplitMode.Percent
+                    ? (part is null ? "" : Money.Format(part.Value))
+                    : (part?.Value ?? 1).ToString(CultureInfo.InvariantCulture);
+            }
         }
+        loaded = true;
     }
 
     void ResetValues()
