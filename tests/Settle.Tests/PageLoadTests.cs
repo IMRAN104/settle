@@ -294,6 +294,31 @@ public sealed class PageLoadTests : IDisposable
     }
 
     [Fact]
+    public async Task Home_ignores_list_completion_and_fault_after_disposal()
+    {
+        await db.CreateStore().Initialize();
+        var gated = new GatedDbContextFactory(db.Factory);
+
+        await using var host = db.CreateHost(factory: gated);
+
+        var (firstEntered, firstGate) = gated.EnqueueGate();
+        var (id1, render1) = await host.BeginMountAsync<Home>(new Dictionary<string, object?>());
+        await firstEntered.WaitAsync(TimeSpan.FromSeconds(5));
+        await host.RemoveRootAsync(id1);
+        firstGate.SetResult();
+        await render1;
+
+        var (secondEntered, secondGate) = gated.EnqueueGate();
+        var (id2, render2) = await host.BeginMountAsync<Home>(new Dictionary<string, object?>());
+        await secondEntered.WaitAsync(TimeSpan.FromSeconds(5));
+        await host.RemoveRootAsync(id2);
+        secondGate.SetException(new InvalidOperationException("Disposed home list failed."));
+        await render2;
+
+        Assert.Empty(host.UnhandledExceptions);
+    }
+
+    [Fact]
     public async Task Renderer_propagates_synchronous_mount_and_render_setup_failures()
     {
         await using var host = db.CreateHost();

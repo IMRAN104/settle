@@ -46,6 +46,39 @@ public sealed class UiFlowTests : IDisposable
     }
 
     [Fact]
+    public async Task Edit_correction_prefills_exact_split_with_excluded_member()
+    {
+        var store = db.CreateStore();
+        await store.Initialize();
+        var expenseId = Guid.NewGuid();
+        await store.Append(1, new(1, DateTimeOffset.UnixEpoch,
+            new(expenseId, "Shared cab", 1, 50000, SplitMode.Exact, [new(1, 20000), new(2, 30000)])));
+
+        var nav = new TestNavigationManager($"http://localhost/groups/1/edit/{expenseId}");
+        await using var host = db.CreateHost(nav);
+        var rootId = await host.MountAsync<Routes>();
+        var text = await host.WaitForTextAsync(rootId, "Save correction");
+        Assert.Contains("Taka", text);
+        Assert.NotEqual(0UL, await host.FindControlByAriaLabelAsync(rootId, "Imran Taka"));
+        Assert.NotEqual(0UL, await host.FindControlByAriaLabelAsync(rootId, "Rafi Taka"));
+        Assert.Equal(0UL, await host.FindControlByAriaLabelAsync(rootId, "Nabil Taka"));
+        Assert.Equal(0UL, await host.FindControlByAriaLabelAsync(rootId, "Hasan Taka"));
+
+        await host.SetInputAsync(rootId, "Amount in taka", "550");
+        await host.SetAriaInputAsync(rootId, "Rafi Taka", "350");
+        await host.SubmitFormAsync(rootId);
+
+        Assert.Equal("http://localhost/groups/1", nav.Uri);
+        await host.WaitForTextAsync(rootId, "550.00");
+
+        var book = await store.Read(1);
+        var cab = book!.Ledger.Expenses.Single(e => e.Expense.Id == expenseId);
+        Assert.Equal(2, cab.Revision);
+        Assert.Equal(new Portion[] { new(1, 20000), new(2, 35000) }, cab.Expense.Parts);
+        Assert.Empty(host.UnhandledExceptions);
+    }
+
+    [Fact]
     public async Task Navigating_from_edit_to_new_clears_expense_id()
     {
         await db.CreateStore().Initialize();

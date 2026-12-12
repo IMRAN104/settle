@@ -148,6 +148,7 @@ public sealed class BookStoreTests : IDisposable
     public async Task Null_inputs_and_out_of_range_member_names_are_rejected()
     {
         await store.Initialize();
+        await Assert.ThrowsAsync<ArgumentException>(() => store.Create(null!, "Imran, Rafi"));
         await Assert.ThrowsAsync<ArgumentNullException>(() => store.Create("Flat", null!));
         await Assert.ThrowsAsync<ArgumentNullException>(() => store.Append(1, null!));
         var book = await store.Read(1);
