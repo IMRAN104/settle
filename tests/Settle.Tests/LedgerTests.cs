@@ -88,4 +88,23 @@ public class LedgerTests
         Assert.Equal(100, ledger.Balances[1]);
         Assert.Equal(-100, ledger.Balances[2]);
     }
+
+    [Fact]
+    public void Blank_labels_and_unknown_members_are_rejected()
+    {
+        var blank = Bill(1, 1, 100, 1, 2);
+        blank = blank with { Expense = blank.Expense with { Label = "   " } };
+        Assert.Throws<ArgumentException>(() => new Ledger([1, 2], [blank]));
+        Assert.Throws<ArgumentException>(() => new Ledger([1, 2], [Bill(1, 9, 100, 1, 2)]));
+        Assert.Throws<ArgumentException>(() => new Ledger([1, 2], [Bill(1, 1, 100, 1, 9)]));
+    }
+
+    [Fact]
+    public void Cumulative_balances_past_long_range_throw_overflow()
+    {
+        var a = WithId(Bill(1, 1, Allocator.MaxTotal, 2), 1);
+        var b = WithId(Bill(1, 1, Allocator.MaxTotal, 2), 2);
+        var c = WithId(Bill(1, 1, 2, 2), 3);
+        Assert.Throws<OverflowException>(() => new Ledger([1, 2], [a, b, c]));
+    }
 }

@@ -43,7 +43,7 @@ Count one IOU each time someone owes another person part of a bill. Each expense
 | Nabil | Imran | 266.67 |
 | Nabil | Rafi | 66.66 |
 
-Click **Rafi** in the balances table to see the bazar debit, the electricity credit and the gas debit behind Tk 66.66. To try an edit, open **Friday bazar**, change its amount to Tk 1003.00 and save the correction. Return to Rafi's balance to see the original charge and the new adjustment. The two Mirpur demo tests use the same seed records as the app.
+Click **Rafi** in the balances table to see the bazar debit, the electricity credit and the gas debit behind Tk 66.66. To try an edit, open **Friday bazar**, change its amount to Tk 1003.00 and save the correction. Return to Rafi's balance to see the original charge and the new adjustment. The three Mirpur demo tests in `tests/Settle.Tests/Accounts.cs` use the same seed records as the app.
 
 ## How it works
 

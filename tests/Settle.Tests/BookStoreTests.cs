@@ -164,6 +164,17 @@ public sealed class BookStoreTests : IDisposable
         Assert.Throws<ArgumentOutOfRangeException>(() => book.Name(5));
     }
 
+    [Fact]
+    public async Task Read_returns_null_for_missing_group_and_list_orders_by_name()
+    {
+        await store.Initialize();
+        Assert.Null(await store.Read(999));
+        await store.Create("Uttara flat", "Asha, Bina");
+        await store.Create("Banani mess", "Rana, Tariq");
+        var names = (await store.List()).Select(h => h.Name).ToArray();
+        Assert.Equal(new[] { "Banani mess", "Mirpur Mess", "Uttara flat" }, names);
+    }
+
     private sealed class CaptureLogger<T> : ILogger<T>
     {
         public List<string> Messages { get; } = [];
