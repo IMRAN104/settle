@@ -36,7 +36,11 @@ public sealed class BillRow
     };
 }
 
-public sealed class EditConflictException(string message) : Exception(message);
+public sealed class EditConflictException : Exception
+{
+    public EditConflictException(string message) : base(message) { }
+    public EditConflictException(string message, Exception innerException) : base(message, innerException) { }
+}
 
 public sealed class HouseBook(DbContextOptions<HouseBook> options) : DbContext(options)
 {
@@ -56,7 +60,7 @@ public sealed record GroupBook(House House, Ledger Ledger)
     public string Name(int id) => House.People[id - 1];
 }
 
-public sealed class BookStore(IDbContextFactory<HouseBook> factory)
+public sealed class BookStore(IDbContextFactory<HouseBook> factory, ILogger<BookStore> logger)
 {
     public async Task Initialize()
     {
@@ -119,13 +123,19 @@ public sealed class BookStore(IDbContextFactory<HouseBook> factory)
             await db.SaveChangesAsync();
             await transaction.CommitAsync();
         }
-        catch (DbUpdateException ex) when (ex.InnerException is SqliteException { SqliteErrorCode: 19 })
+        catch (DbUpdateException ex) when (ex.InnerException is SqliteException { SqliteErrorCode: 19, SqliteExtendedErrorCode: 2067 } sqlite)
         {
-            throw new EditConflictException(Stale);
+            logger.LogWarning(ex,
+                "Revision conflict saving group {GroupId} expense {ExpenseId} revision {Revision} (SQLite {ErrorCode}/{ExtendedErrorCode}).",
+                id, next.Expense.Id, next.Revision, sqlite.SqliteErrorCode, sqlite.SqliteExtendedErrorCode);
+            throw new EditConflictException(Stale, ex);
         }
         catch (SqliteException ex) when (ex.SqliteErrorCode == 5)
         {
-            throw new EditConflictException("The book is busy. Try saving again.");
+            logger.LogWarning(ex,
+                "Database busy saving group {GroupId} expense {ExpenseId} revision {Revision} (SQLite {ErrorCode}/{ExtendedErrorCode}).",
+                id, next.Expense.Id, next.Revision, ex.SqliteErrorCode, ex.SqliteExtendedErrorCode);
+            throw new EditConflictException("The book is busy. Try saving again.", ex);
         }
     }
 

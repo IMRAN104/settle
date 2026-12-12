@@ -1,4 +1,40 @@
+@implements IDisposable
+@inject NavigationManager Nav
+
 <Router AppAssembly="@typeof(App).Assembly">
-    <Found Context="route"><RouteView RouteData="route" /><FocusOnNavigate RouteData="route" Selector="h1" /></Found>
+    <Found Context="route">
+        <ErrorBoundary @ref="errorBoundary">
+            <ChildContent>
+                <RouteView RouteData="route" />
+                <FocusOnNavigate RouteData="route" Selector="h1" />
+            </ChildContent>
+            <ErrorContent>
+                <section class="error-panel" role="alert">
+                    <h1>Something went wrong</h1>
+                    <p>This page could not be displayed. Return to the group list or try again.</p>
+                    <div class="actions">
+                        <a class="button" href="/">Open group books</a>
+                        <button type="button" @onclick="Recover">Try again</button>
+                    </div>
+                </section>
+            </ErrorContent>
+        </ErrorBoundary>
+    </Found>
     <NotFound><h1>Page missing</h1><a href="/">Open group books</a></NotFound>
 </Router>
+
+@code {
+    ErrorBoundary? errorBoundary;
+
+    protected override void OnInitialized() => Nav.LocationChanged += HandleLocationChanged;
+
+    void HandleLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        errorBoundary?.Recover();
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    void Recover() => errorBoundary?.Recover();
+
+    public void Dispose() => Nav.LocationChanged -= HandleLocationChanged;
+}

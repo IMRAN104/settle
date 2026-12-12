@@ -1,6 +1,8 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Settle.Domain;
 using Settle.Web.Data;
 using Xunit;
@@ -18,7 +20,7 @@ public sealed class BookStoreTests : IDisposable
         services = new ServiceCollection()
             .AddDbContextFactory<HouseBook>(o => o.UseSqlite($"Data Source={path}"))
             .BuildServiceProvider();
-        store = new BookStore(services.GetRequiredService<IDbContextFactory<HouseBook>>());
+        store = new BookStore(services.GetRequiredService<IDbContextFactory<HouseBook>>(), NullLogger<BookStore>.Instance);
     }
 
     public void Dispose()
@@ -123,5 +125,36 @@ public sealed class BookStoreTests : IDisposable
         var edited = book!.Ledger.Expenses.First();
         Assert.Equal(2, edited.Revision);
         Assert.Equal(90000 + Array.IndexOf(outcome, true) + 1, edited.Expense.Total);
+    }
+
+    [Fact]
+    public async Task Busy_database_logs_sqlite_error_and_preserves_inner_exception()
+    {
+        await store.Initialize();
+        var logger = new CaptureLogger<BookStore>();
+        await using var shortServices = new ServiceCollection()
+            .AddDbContextFactory<HouseBook>(o => o.UseSqlite($"Data Source={path};Default Timeout=1"))
+            .BuildServiceProvider();
+        var busyStore = new BookStore(shortServices.GetRequiredService<IDbContextFactory<HouseBook>>(), logger);
+
+        await using var blocker = new SqliteConnection($"Data Source={path}");
+        await blocker.OpenAsync();
+        await using var tx = blocker.BeginTransaction(deferred: false);
+
+        var bazar = Mirpur.OpeningEvents().First();
+        var ex = await Assert.ThrowsAsync<EditConflictException>(() => busyStore.Append(1, Correction(bazar, 2, 95000)));
+        var inner = Assert.IsType<SqliteException>(ex.InnerException);
+        Assert.Equal(5, inner.SqliteErrorCode);
+        var entry = Assert.Single(logger.Messages);
+        Assert.Contains("5/", entry);
+    }
+
+    private sealed class CaptureLogger<T> : ILogger<T>
+    {
+        public List<string> Messages { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter) => Messages.Add(formatter(state, exception));
     }
 }
