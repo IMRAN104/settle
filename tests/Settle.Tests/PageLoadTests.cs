@@ -134,6 +134,66 @@ public sealed class PageLoadTests : IDisposable
     }
 
     [Fact]
+    public async Task Group_stays_loading_when_superseded_read_finishes_before_current_read()
+    {
+        var secondId = await db.SeedTwoGroupsAsync();
+        var gated = new GatedDbContextFactory(db.Factory);
+        var (_, firstGate) = gated.EnqueueGate();
+        var (_, secondGate) = gated.EnqueueGate();
+
+        await using var host = db.CreateHost(factory: gated);
+        var (id, firstRender) = await host.BeginMountAsync<Group>(new Dictionary<string, object?> { ["Id"] = 1 });
+        var secondRender = await host.BeginRenderAsync(id, new Dictionary<string, object?> { ["Id"] = secondId });
+
+        var afterFirstDisplay = host.WaitForNextDisplayAsync();
+        firstGate.SetResult();
+        await afterFirstDisplay;
+
+        var whilePending = await host.GetTextAsync(id);
+        Assert.Contains("Loading...", whilePending);
+        Assert.DoesNotContain("Mirpur Mess", whilePending);
+
+        secondGate.SetResult();
+        await Task.WhenAll(firstRender, secondRender);
+
+        Assert.Contains("Dhanmondi flat", await host.GetTextAsync(id));
+        Assert.Empty(host.UnhandledExceptions);
+    }
+
+    [Fact]
+    public async Task Explain_stays_loading_when_superseded_read_finishes_before_current_read()
+    {
+        var secondId = await db.SeedTwoGroupsAsync();
+        var gated = new GatedDbContextFactory(db.Factory);
+        var (_, firstGate) = gated.EnqueueGate();
+        var (_, secondGate) = gated.EnqueueGate();
+
+        await using var host = db.CreateHost(factory: gated);
+        var (id, firstRender) = await host.BeginMountAsync<Explain>(new Dictionary<string, object?>
+        {
+            ["Id"] = 1, ["Member"] = 2
+        });
+        var secondRender = await host.BeginRenderAsync(id, new Dictionary<string, object?>
+        {
+            ["Id"] = secondId, ["Member"] = 1
+        });
+
+        var afterFirstDisplay = host.WaitForNextDisplayAsync();
+        firstGate.SetResult();
+        await afterFirstDisplay;
+
+        var whilePending = await host.GetTextAsync(id);
+        Assert.Contains("Loading...", whilePending);
+        Assert.DoesNotContain("Rafi's balance", whilePending);
+
+        secondGate.SetResult();
+        await Task.WhenAll(firstRender, secondRender);
+
+        Assert.Contains("Tania's balance", await host.GetTextAsync(id));
+        Assert.Empty(host.UnhandledExceptions);
+    }
+
+    [Fact]
     public async Task Renderer_propagates_synchronous_mount_and_render_setup_failures()
     {
         await using var host = db.CreateHost();
@@ -142,13 +202,20 @@ public sealed class PageLoadTests : IDisposable
             () => host.BeginMountAsync<FailingAttachComponent>(new Dictionary<string, object?>()));
         Assert.Equal("Attach failed.", mountFailure.Message);
 
+        await Assert.ThrowsAsync<NullReferenceException>(() => host.BeginRenderAsync(0, null!));
+        var invalidRender = await host.BeginRenderAsync(999, new Dictionary<string, object?>());
+        var invalidIdFailure = await Assert.ThrowsAsync<ArgumentException>(() => invalidRender);
+        Assert.Contains("999", invalidIdFailure.Message);
+        Assert.Empty(host.UnhandledExceptions);
+
         var (id, firstRender) = await host.BeginMountAsync<FailingRenderComponent>(new Dictionary<string, object?>());
         await firstRender;
 
-        var renderFailure = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => host.BeginRenderAsync(id, new Dictionary<string, object?> { ["Fail"] = true }));
+        var renderTask = await host.BeginRenderAsync(id, new Dictionary<string, object?> { ["Fail"] = true });
+        await renderTask;
+        var unhandled = Assert.Single(host.UnhandledExceptions);
+        var renderFailure = Assert.IsType<InvalidOperationException>(unhandled);
         Assert.Equal("Render setup failed.", renderFailure.Message);
-        Assert.Empty(host.UnhandledExceptions);
     }
 
     private sealed class FailingAttachComponent : IComponent
