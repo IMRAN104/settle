@@ -1,7 +1,7 @@
+using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Settle.Domain;
-using System.Text.Json;
 
 namespace Settle.Web.Data;
 

@@ -40,8 +40,11 @@ public static class Allocator
         {
             var product = (Int128)total * weights[i];
             var key = FormattableString.Invariant($"{id:N}/{p.Member}");
-            return new { p.Member, Floor = (long)(product / sum), Remainder = product % sum,
-                Tie = Convert.ToHexString(SHA256.HashData(Encoding.ASCII.GetBytes(key))) };
+            return new
+            {
+                p.Member, Floor = (long)(product / sum), Remainder = product % sum,
+                Tie = Convert.ToHexString(SHA256.HashData(Encoding.ASCII.GetBytes(key)))
+            };
         }).OrderByDescending(p => p.Remainder).ThenBy(p => p.Tie, StringComparer.Ordinal).ThenBy(p => p.Member).ToArray();
 
         var spare = total - rows.Sum(p => p.Floor);

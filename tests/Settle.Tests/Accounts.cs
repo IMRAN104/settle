@@ -129,8 +129,16 @@ public class Accounts
     public void Correction_replaces_the_effect_and_keeps_the_first_entry()
     {
         var initial = Mirpur.OpeningEvents().First();
-        var edit = initial with { Revision = 2, Expense = initial.Expense with {
-            Payer = 2, Parts = [new(1, 1)], Total = 1250 } };
+        var edit = initial with
+        {
+            Revision = 2,
+            Expense = initial.Expense with
+            {
+                Payer = 2,
+                Parts = [new(1, 1)],
+                Total = 1250
+            }
+        };
         var ledger = new Ledger([1, 2, 3, 4], [initial, edit]);
         Assert.Equal(new long[] { 100000, -101250 }, ledger.Explain(1).Select(e => e.Change));
         Assert.Equal(new long[] { -1250, 1250, 0, 0 }, new[] { 1, 2, 3, 4 }.Select(m => ledger.Balances[m]));
