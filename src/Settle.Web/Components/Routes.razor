@@ -1,9 +1,8 @@
-@implements IDisposable
-@inject NavigationManager Nav
+@using System.Globalization
 
 <Router AppAssembly="@typeof(App).Assembly">
     <Found Context="route">
-        <ErrorBoundary @ref="errorBoundary">
+        <ErrorBoundary @key="RouteKey(route)" @ref="errorBoundary">
             <ChildContent>
                 <RouteView RouteData="route" />
                 <FocusOnNavigate RouteData="route" Selector="h1" />
@@ -26,15 +25,16 @@
 @code {
     ErrorBoundary? errorBoundary;
 
-    protected override void OnInitialized() => Nav.LocationChanged += HandleLocationChanged;
-
-    void HandleLocationChanged(object? sender, LocationChangedEventArgs e)
-    {
-        errorBoundary?.Recover();
-        _ = InvokeAsync(StateHasChanged);
-    }
-
     void Recover() => errorBoundary?.Recover();
 
-    public void Dispose() => Nav.LocationChanged -= HandleLocationChanged;
+    static string RouteKey(RouteData route)
+    {
+        var page = route.PageType.AssemblyQualifiedName ?? route.PageType.FullName ?? route.PageType.Name;
+        if (route.RouteValues.Count == 0) return page;
+        return page + "\0" + string.Join('\0', route.RouteValues
+            .OrderBy(p => p.Key, StringComparer.Ordinal)
+            .Select(p => p.Value is null
+                ? Uri.EscapeDataString(p.Key)
+                : $"{Uri.EscapeDataString(p.Key)}={Uri.EscapeDataString(Convert.ToString(p.Value, CultureInfo.InvariantCulture) ?? "")}"));
+    }
 }
