@@ -101,21 +101,13 @@ else
         foreach (var person in people) person.Value = mode == SplitMode.Shares ? "1" : "";
     }
 
-    long Weight(Person person) => mode switch
-    {
-        SplitMode.Equal => 1,
-        SplitMode.Shares => long.TryParse(person.Value.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n > 0 ? n
-            : throw new ArgumentException("Each share count must be a positive whole number."),
-        _ => Money.Parse(person.Value)
-    };
-
     async Task Save()
     {
         if (saving) return;
         saving = true;
         try
         {
-            var parts = people.Where(p => p.Included).Select(p => new Portion(p.Id, Weight(p))).ToArray();
+            var parts = people.Where(p => p.Included).Select(p => new Portion(p.Id, PortionInput.ParseWeight(mode, p.Value))).ToArray();
             var expense = new Expense(expenseId, label.Trim(), payer, Money.Parse(amount), mode, parts);
             await Store.Append(GroupId, new(revision, DateTimeOffset.UtcNow, expense));
             Nav.NavigateTo($"/groups/{GroupId}");
