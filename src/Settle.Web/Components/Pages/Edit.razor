@@ -1,6 +1,7 @@
 @page "/groups/{GroupId:int}/new"
 @page "/groups/{GroupId:int}/edit/{ExpenseId:guid}"
 @using System.Globalization
+@implements IDisposable
 @inject BookStore Store
 @inject NavigationManager Nav
 <PageTitle>@Title | Settle</PageTitle>
@@ -40,7 +41,7 @@ else
     string Unit => mode switch { SplitMode.Shares => "Shares", SplitMode.Exact => "Taka", _ => "Percent" };
     string label = "", amount = "";
     int payer, revision, loadGeneration;
-    bool loaded, missing, saving;
+    bool loaded, missing, saving, disposed;
     Guid expenseId;
     SplitMode mode;
     string? error;
@@ -66,10 +67,11 @@ else
         loaded = false;
         book = null;
         missing = false;
+        saving = false;
         var groupId = GroupId;
         var requestedExpenseId = ExpenseId;
         var result = await Store.Read(groupId);
-        if (generation != loadGeneration) return;
+        if (generation != loadGeneration || disposed) return;
         book = result;
         if (book is null)
         {
@@ -109,6 +111,8 @@ else
     async Task Save()
     {
         if (saving || book is null) return;
+        var generation = loadGeneration;
+        var saveUri = Nav.Uri;
         var targetGroupId = book.House.Id;
         saving = true;
         try
@@ -116,11 +120,17 @@ else
             var parts = people.Where(p => p.Included).Select(p => new Portion(p.Id, PortionInput.ParseWeight(mode, p.Value))).ToArray();
             var expense = new Expense(expenseId, label.Trim(), payer, Money.Parse(amount), mode, parts);
             await Store.Append(targetGroupId, new(revision, DateTimeOffset.UtcNow, expense));
-            Nav.NavigateTo($"/groups/{targetGroupId}");
+            if (IsActiveEdit(generation, saveUri))
+                Nav.NavigateTo($"/groups/{targetGroupId}");
         }
-        catch (ArgumentException ex) { error = ex.Message; }
-        catch (EditConflictException ex) { error = ex.Message; }
-        catch (OverflowException) { error = "This entry would take a ledger amount outside the supported range."; }
-        finally { saving = false; }
+        catch (ArgumentException ex) { if (IsActiveEdit(generation, saveUri)) error = ex.Message; }
+        catch (EditConflictException ex) { if (IsActiveEdit(generation, saveUri)) error = ex.Message; }
+        catch (OverflowException) { if (IsActiveEdit(generation, saveUri)) error = "This entry would take a ledger amount outside the supported range."; }
+        finally { if (generation == loadGeneration && !disposed) saving = false; }
     }
+
+    bool IsActiveEdit(int generation, string saveUri) =>
+        !disposed && generation == loadGeneration && string.Equals(Nav.Uri, saveUri, StringComparison.Ordinal);
+
+    public void Dispose() => disposed = true;
 }
