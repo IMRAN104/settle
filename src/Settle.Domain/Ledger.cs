@@ -2,7 +2,7 @@ namespace Settle.Domain;
 
 public sealed record Expense(Guid Id, string Label, int Payer, long Total, SplitMode Mode, Portion[] Parts);
 public sealed record LedgerEvent(int Revision, DateTimeOffset RecordedAt, Expense Expense);
-public sealed record Entry(Guid ExpenseId, int Revision, DateTimeOffset RecordedAt, string Label, int Member, long Change);
+public sealed record Entry(int Revision, DateTimeOffset RecordedAt, string Label, int Member, long Change);
 
 public sealed class Ledger
 {
@@ -58,7 +58,7 @@ public sealed class Ledger
             if (delta == 0)
                 continue;
             balances[member] = checked(balances[member] + delta);
-            entries.Add(new(expense.Id, item.Revision, item.RecordedAt, expense.Label, member, delta));
+            entries.Add(new(item.Revision, item.RecordedAt, expense.Label, member, delta));
         }
         if (previous is null)
             order.Add(expense.Id);

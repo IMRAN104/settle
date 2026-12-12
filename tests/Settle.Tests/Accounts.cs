@@ -116,7 +116,8 @@ public class Accounts
             Assert.Equal(fresh.Balances, ledger.Balances);
 
             var plan = Planner.Plan(ledger.Balances);
-            Assert.True(plan.Length <= Planner.Plan(ledger.Balances, false).Length);
+            var open = ledger.Balances.Values.Count(b => b != 0);
+            Assert.True(plan.Length <= Math.Max(0, open - 1));
             var remaining = ledger.Balances.ToDictionary();
             foreach (var t in plan)
             {
@@ -134,11 +135,12 @@ public class Accounts
     {
         long[] amounts = [-8, -7, -5, 12, 8];
         var balances = amounts.Select((n, i) => (i, n)).ToDictionary(p => p.i, p => p.n);
+        // Greedy first pays 8 toward 12 and takes 4 transfers; exact search finds 3.
+        Assert.True(Planner.IsExact(balances));
         Assert.Equal(3, Planner.Plan(balances).Length);
-        // Greedy first pays 8 toward 12, leaving no matching pair.
-        Assert.Equal(4, Planner.Plan(balances, false).Length);
         foreach (var settled in Enumerable.Range(10, 4))
             balances[settled] = 0;
+        Assert.True(Planner.IsExact(balances));
         Assert.Equal(3, Planner.Plan(balances).Length);
     }
 
@@ -228,20 +230,20 @@ public class Accounts
     [Fact]
     public void Planner_handles_empty_settled_unbalanced_and_exact_limit_boundary()
     {
+        Assert.Throws<ArgumentNullException>(() => Planner.IsExact(null!));
         Assert.Empty(Planner.Plan(new Dictionary<int, long>()));
         Assert.Empty(Planner.Plan(new Dictionary<int, long> { [1] = 0, [2] = 0 }));
         Assert.Throws<ArgumentException>(() => Planner.Plan(new Dictionary<int, long> { [1] = 100, [2] = -99 }));
 
         long[] eightAmounts = [-8, -7, -5, 12, 8, -3, -2, 5];
         var eight = eightAmounts.Select((n, i) => (i + 1, n)).ToDictionary(p => p.Item1, p => p.n);
+        Assert.True(Planner.IsExact(eight));
         Assert.Equal(5, Planner.Plan(eight).Length);
-        Assert.Equal(6, Planner.Plan(eight, useExact: false).Length);
 
         long[] nineAmounts = [-8, -7, -5, 12, 8, -3, -2, 4, 1];
         var nine = nineAmounts.Select((n, i) => (i + 1, n)).ToDictionary(p => p.Item1, p => p.n);
-        var nineDefault = Planner.Plan(nine);
-        var nineGreedy = Planner.Plan(nine, useExact: false);
-        Assert.Equal(nineGreedy, nineDefault);
-        Assert.Equal(7, nineDefault.Length);
+        Assert.False(Planner.IsExact(nine));
+        // Exact search would find 6 transfers; nine open accounts fall back to greedy (7).
+        Assert.Equal(7, Planner.Plan(nine).Length);
     }
 }
