@@ -3,7 +3,7 @@
 A group expense book that accounts for every poisha and shows how to settle the balance.
 
 [![CI](https://github.com/IMRAN104/settle/actions/workflows/ci.yml/badge.svg)](https://github.com/IMRAN104/settle/actions/workflows/ci.yml)
-[![.NET 8](https://img.shields.io/badge/.NET-8-334e43)](https://dotnet.microsoft.com/download/dotnet/8.0)
+[![.NET 10](https://img.shields.io/badge/.NET-10-334e43)](https://dotnet.microsoft.com/download/dotnet/10.0)
 [![MIT license](https://img.shields.io/badge/license-MIT-78735e)](LICENSE)
 
 In Bangladesh, people in shared bachelor mess houses often keep the rent, bazar and bills in a notebook or a WhatsApp thread. At the end of the month someone adds it all up, and there is usually an argument over a few taka. Even a bill for Tk 100 gives you a problem. Write down Tk 33.33 against each of three names and the book accounts for Tk 99.99.
@@ -12,7 +12,7 @@ I built Settle so I could answer two questions at the end of the month. Where di
 
 ## Run locally
 
-Install the .NET 8 SDK. From the directory containing `Settle.sln`, run these commands.
+Install the .NET 10 SDK. From the directory containing `Settle.sln`, run these commands.
 
 ```sh
 dotnet restore
