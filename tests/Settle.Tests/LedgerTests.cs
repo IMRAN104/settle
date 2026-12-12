@@ -164,4 +164,25 @@ public class LedgerTests
             new(Guid.Empty, "Shares", 1, 100, SplitMode.Shares, [new(1, 1), new(2, 0)]));
         Assert.Throws<ArgumentException>(() => Ledger.Replay([1, 2], [zeroSharesLegacy]));
     }
+
+    [Fact]
+    public void Allocations_returns_current_read_only_split_including_legacy_zero_equal_portions()
+    {
+        var id = new Guid(42, 0, 0, new byte[8]);
+        var legacy = new LedgerEvent(1, DateTimeOffset.UnixEpoch,
+            new(id, "Legacy", 1, 100, SplitMode.Equal, [new(1, 1), new(2, 0)]));
+
+        var replayed = Ledger.Replay([1, 2], [legacy]);
+        var initial = replayed.Allocations(id);
+        Assert.Equal(new Allocation[] { new(1, 50), new(2, 50) }, initial);
+        Assert.False(initial is Allocation[]);
+        var asList = Assert.IsAssignableFrom<IList<Allocation>>(initial);
+        Assert.Throws<NotSupportedException>(() => asList[0] = new(1, 999));
+        Assert.Throws<KeyNotFoundException>(() => replayed.Allocations(Guid.NewGuid()));
+
+        var edit = new LedgerEvent(2, DateTimeOffset.UnixEpoch,
+            new(id, "Corrected", 1, 300, SplitMode.Shares, [new(1, 1), new(2, 2)]));
+        var corrected = Ledger.Replay([1, 2], [legacy], edit);
+        Assert.Equal(new Allocation[] { new(1, 100), new(2, 200) }, corrected.Allocations(id));
+    }
 }

@@ -18,7 +18,7 @@ else
             <tr><td><a href="/groups/@Id/edit/@e.Expense.Id">@e.Expense.Label</a><small>Revision @e.Revision</small></td>
             <td>@book.Name(e.Expense.Payer)</td><td class="num">@Money.Format(e.Expense.Total)</td>
             <td><details><summary>@e.Expense.Mode</summary>
-            @foreach (var a in Allocator.Split(e.Expense.Id, e.Expense.Total, e.Expense.Mode, e.Expense.Parts))
+            @foreach (var a in book.Ledger.Allocations(e.Expense.Id))
             { <small>@book.Name(a.Member) @Money.Format(a.Minor)</small> }
             </details></td></tr>
         }</tbody></table></div>

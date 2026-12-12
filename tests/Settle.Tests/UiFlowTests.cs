@@ -407,6 +407,53 @@ public sealed class UiFlowTests : IDisposable
     }
 
     [Fact]
+    public async Task Group_renders_pre_upgrade_zero_equal_portion_expense_and_allows_editing_it()
+    {
+        var store = db.CreateStore();
+        await store.Initialize();
+        var groupId = await store.Create("Legacy flat", "Asha, Bina");
+        var legacyId = Guid.NewGuid();
+        var longLabel = new string('L', Ledger.MaxLabelLength + 1);
+        var legacyEvent = new LedgerEvent(1, new DateTimeOffset(2025, 1, 10, 12, 0, 0, TimeSpan.Zero),
+            new(legacyId, longLabel, 1, 10000, SplitMode.Equal, [new(1, 1), new(2, 0)]));
+
+        await using (var context = await db.Factory.CreateDbContextAsync())
+        {
+            context.Bills.Add(BillRow.From(groupId, legacyEvent));
+            await context.SaveChangesAsync();
+        }
+
+        var nav = new TestNavigationManager($"http://localhost/groups/{groupId}");
+        await using var host = db.CreateHost(nav);
+        var rootId = await host.MountAsync<Routes>();
+
+        var groupText = await host.WaitForTextAsync(rootId, "Legacy flat");
+        Assert.DoesNotContain("Something went wrong", groupText);
+        Assert.Contains(longLabel, groupText);
+        Assert.Contains("Asha 50.00", groupText);
+        Assert.Contains("Bina 50.00", groupText);
+        Assert.Empty(host.UnhandledExceptions);
+
+        await host.NavigateAsync(nav, $"http://localhost/groups/{groupId}/edit/{legacyId}");
+        await host.WaitForTextAsync(rootId, "Save correction");
+        await host.SetInputAsync(rootId, "What was it for?", "Fixed legacy");
+        await host.SubmitFormAsync(rootId);
+
+        Assert.Equal($"http://localhost/groups/{groupId}", nav.Uri);
+        var updatedText = await host.WaitForTextAsync(rootId, "Fixed legacy");
+        Assert.Contains("Revision 2", updatedText);
+        Assert.Contains("Asha 50.00", updatedText);
+        Assert.Contains("Bina 50.00", updatedText);
+
+        var updated = await store.Read(groupId);
+        var repaired = Assert.Single(updated!.Ledger.Expenses);
+        Assert.Equal(2, repaired.Revision);
+        Assert.Equal("Fixed legacy", repaired.Expense.Label);
+        Assert.Equal(new Portion[] { new(1, 1), new(2, 1) }, repaired.Expense.Parts);
+        Assert.Empty(host.UnhandledExceptions);
+    }
+
+    [Fact]
     public async Task Explain_renders_unavailable_and_member_entries()
     {
         await db.CreateStore().Initialize();
