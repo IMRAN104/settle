@@ -35,6 +35,8 @@ public sealed class BookStoreTests : IDisposable
 
     [Theory]
     [InlineData("", "Imran, Rafi")]
+    [InlineData("   ", "Imran, Rafi")]
+    [InlineData("Flat", " , , ")]
     [InlineData("Flat", "Imran")]
     [InlineData("Flat", "Imran, imran")]
     public async Task Create_rejects_an_unusable_group(string name, string roster)
@@ -164,5 +166,16 @@ public sealed class BookStoreTests : IDisposable
         await store.Create("Banani mess", "Rana, Tariq");
         var names = (await store.List()).Select(h => h.Name).ToArray();
         Assert.Equal(new[] { "Banani mess", "Mirpur Mess", "Uttara flat" }, names);
+    }
+
+    [Fact]
+    public async Task Corrupt_null_portions_json_throws_invalid_data()
+    {
+        await store.Initialize();
+        await using (var context = await db.Factory.CreateDbContextAsync())
+        {
+            await context.Database.ExecuteSqlRawAsync("UPDATE Bills SET Portions = 'null' WHERE Id = 1");
+        }
+        await Assert.ThrowsAsync<InvalidDataException>(() => store.Read(1));
     }
 }
