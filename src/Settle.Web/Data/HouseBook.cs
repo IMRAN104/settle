@@ -64,7 +64,7 @@ public sealed class BookStore(IDbContextFactory<HouseBook> factory)
         await db.Database.EnsureCreatedAsync();
         await using var transaction = await db.Database.BeginTransactionAsync();
         if (await db.Houses.AnyAsync()) return;
-        var house = new House { Name = "Mirpur Mess", People = Mirpur.Members };
+        var house = new House { Name = "Mirpur Mess", People = [.. Mirpur.Members] };
         db.Add(house);
         await db.SaveChangesAsync();
         db.AddRange(Mirpur.OpeningEvents().Select(e => BillRow.From(house.Id, e)));

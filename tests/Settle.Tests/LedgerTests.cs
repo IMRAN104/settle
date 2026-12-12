@@ -77,4 +77,15 @@ public class LedgerTests
     {
         Assert.Throws<ArgumentException>(() => new Ledger([1, 1], []));
     }
+
+    [Fact]
+    public void Balances_cannot_be_mutated_through_a_cast()
+    {
+        var ledger = new Ledger([1, 2], [Bill(1, 1, 200, 1, 2)]);
+        Assert.False(ledger.Balances is Dictionary<int, long>);
+        var asDict = Assert.IsAssignableFrom<IDictionary<int, long>>(ledger.Balances);
+        Assert.Throws<NotSupportedException>(() => asDict[1] = 999);
+        Assert.Equal(100, ledger.Balances[1]);
+        Assert.Equal(-100, ledger.Balances[2]);
+    }
 }

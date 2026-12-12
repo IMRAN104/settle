@@ -11,7 +11,7 @@ public sealed class Ledger
     private readonly Dictionary<int, long> balances = new();
     private readonly List<Entry> entries = new();
 
-    public IReadOnlyDictionary<int, long> Balances => balances;
+    public IReadOnlyDictionary<int, long> Balances { get; }
     public IEnumerable<LedgerEvent> Expenses => order.Select(id => current[id]);
     public IEnumerable<Entry> Explain(int member) => entries.Where(e => e.Member == member);
 
@@ -24,6 +24,7 @@ public sealed class Ledger
         }
         foreach (var item in events)
             Apply(item);
+        Balances = balances.AsReadOnly();
     }
 
     private Dictionary<int, long> Net(Expense expense)
