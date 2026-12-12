@@ -7,9 +7,9 @@ public static class PortionInput
 {
     public static long ParseWeight(SplitMode mode, string text)
     {
+        ArgumentNullException.ThrowIfNull(text);
         if (mode == SplitMode.Equal)
             return 1;
-        ArgumentNullException.ThrowIfNull(text);
         return mode switch
         {
             SplitMode.Shares => long.TryParse(text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n > 0

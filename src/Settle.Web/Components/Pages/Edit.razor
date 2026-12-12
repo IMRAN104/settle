@@ -36,11 +36,18 @@ else
 }
 
 @code {
+    const string DefaultShare = "1";
     [Parameter] public int GroupId { get; set; }
     [Parameter] public Guid? ExpenseId { get; set; }
     GroupBook? book;
     string Title => ExpenseId.HasValue ? "Correct expense" : "Add expense";
-    string Unit => mode switch { SplitMode.Shares => "Shares", SplitMode.Exact => "Taka", _ => "Percent" };
+    string Unit => mode switch
+    {
+        SplitMode.Shares => "Shares",
+        SplitMode.Exact => "Taka",
+        SplitMode.Percent => "Percent",
+        _ => throw new InvalidOperationException($"Unexpected split mode: {mode}")
+    };
     string label = "", amount = "";
     int payer, revision, loadGeneration;
     bool loaded, missing, saving, disposed;
@@ -53,7 +60,7 @@ else
     {
         public int Id { get; } = id;
         public bool Included { get; set; } = true;
-        public string Value { get; set; } = "1";
+        public string Value { get; set; } = DefaultShare;
     }
 
     // Both routes share this component. Clear an edit id omitted by the new route.
@@ -101,7 +108,7 @@ else
                 person.Included = part is not null;
                 person.Value = mode is SplitMode.Exact or SplitMode.Percent
                     ? (part is null ? "" : Money.Format(part.Value))
-                    : (part?.Value ?? 1).ToString(CultureInfo.InvariantCulture);
+                    : (part?.Value.ToString(CultureInfo.InvariantCulture) ?? DefaultShare);
             }
         }
         loaded = true;
@@ -109,7 +116,7 @@ else
 
     void ResetValues()
     {
-        foreach (var person in people) person.Value = mode == SplitMode.Shares ? "1" : "";
+        foreach (var person in people) person.Value = mode == SplitMode.Shares ? DefaultShare : "";
     }
 
     async Task Save()

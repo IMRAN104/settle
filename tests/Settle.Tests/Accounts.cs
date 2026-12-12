@@ -26,7 +26,7 @@ public class Accounts
         for (var run = 0; run < 400; run++)
         {
             var total = random.NextInt64(1, Allocator.MaxTotal + 1);
-            var limit = mode switch { SplitMode.Exact => total, SplitMode.Percent => 10000, _ => long.MaxValue };
+            var limit = mode switch { SplitMode.Exact => total, SplitMode.Percent => Allocator.PercentTotal, _ => long.MaxValue };
             var parts = Pieces(random, limit, random.Next(1, 12))
                 .Select((weight, i) => new Portion(i, weight)).ToArray();
             var id = new Guid(run, 0, 0, new byte[8]);
@@ -51,7 +51,7 @@ public class Accounts
         Assert.Throws<ArgumentException>(() => Allocator.Split(Guid.Empty, 100, SplitMode.Equal, [new(1, -1)]));
         Assert.Throws<ArgumentException>(() => Allocator.Split(Guid.Empty, 100, SplitMode.Shares, [new(1, 1), new(2, 0)]));
         Assert.Throws<ArgumentException>(() => Allocator.Split(Guid.Empty, 100, SplitMode.Exact, [new(1, 100), new(2, 0)]));
-        Assert.Throws<ArgumentException>(() => Allocator.Split(Guid.Empty, 100, SplitMode.Percent, [new(1, 10000), new(2, 0)]));
+        Assert.Throws<ArgumentException>(() => Allocator.Split(Guid.Empty, 100, SplitMode.Percent, [new(1, Allocator.PercentTotal), new(2, 0)]));
         Assert.Throws<ArgumentException>(() => Allocator.Split(Guid.Empty, 0, SplitMode.Equal, [new(1, 1)]));
         Assert.Throws<ArgumentException>(() => Allocator.Split(Guid.Empty, -50, SplitMode.Equal, [new(1, 1)]));
         Assert.Throws<ArgumentException>(() => Allocator.Split(Guid.Empty, 100, SplitMode.Equal, []));
@@ -83,7 +83,7 @@ public class Accounts
         {
             SplitMode.Equal => sharing.Select(_ => 1L).ToArray(),
             SplitMode.Shares => sharing.Select(_ => random.NextInt64(1, 10)).ToArray(),
-            SplitMode.Percent => Pieces(random, 10000, sharing.Length),
+            SplitMode.Percent => Pieces(random, Allocator.PercentTotal, sharing.Length),
             _ => Pieces(random, total, sharing.Length)
         };
         var parts = sharing.Zip(weights, (m, w) => new Portion(m, w)).ToArray();

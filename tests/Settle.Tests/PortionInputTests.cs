@@ -59,6 +59,7 @@ public class PortionInputTests
     [Fact]
     public void Null_text_and_undefined_mode_are_rejected()
     {
+        Assert.Throws<ArgumentNullException>(() => PortionInput.ParseWeight(SplitMode.Equal, null!));
         Assert.Throws<ArgumentNullException>(() => PortionInput.ParseWeight(SplitMode.Shares, null!));
         Assert.Throws<ArgumentNullException>(() => PortionInput.ParseWeight(SplitMode.Exact, null!));
         Assert.Throws<ArgumentNullException>(() => PortionInput.ParseWeight(SplitMode.Percent, null!));

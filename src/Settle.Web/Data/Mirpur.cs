@@ -4,7 +4,11 @@ namespace Settle.Web.Data;
 
 public static class Mirpur
 {
-    public static readonly string[] Members = ["Imran", "Rafi", "Nabil", "Hasan"];
+    private static readonly string[] members = ["Imran", "Rafi", "Nabil", "Hasan"];
+
+    public static string[] Members => [.. members];
+
+    public static House House() => new() { Name = "Mirpur Mess", People = Members };
 
     public static IEnumerable<LedgerEvent> OpeningEvents()
     {

@@ -244,6 +244,14 @@ public sealed class BookStoreTests : IDisposable
         Assert.Empty(otherLogger.Entries);
     }
 
+    [Fact]
+    public void Mirpur_members_returns_a_fresh_copy_on_each_access()
+    {
+        var first = Mirpur.Members;
+        first[0] = "Mutated";
+        Assert.Equal("Imran", Mirpur.Members[0]);
+    }
+
     private sealed class FailBillInsertInterceptor(Func<Exception> createException) : DbCommandInterceptor
     {
         public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(

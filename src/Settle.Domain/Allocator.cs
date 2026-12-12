@@ -13,6 +13,7 @@ public static class Allocator
     // A correction can move a whole bill from one payer to another, so one
     // revision may change a balance by twice the total. Half of long keeps that in range.
     public const long MaxTotal = long.MaxValue / 2;
+    public const long PercentTotal = 10_000;
 
     // Percent inputs use basis points so a weight never depends on a rounded division.
     public static Allocation[] Split(Guid id, long total, SplitMode mode, IReadOnlyList<Portion> inputs)
@@ -32,7 +33,7 @@ public static class Allocator
         var sum = weights.Aggregate((Int128)0, (s, n) => s + n);
         if (mode == SplitMode.Exact && sum != total)
             throw new ArgumentException("The split must account for the full amount.");
-        if (mode == SplitMode.Percent && sum != 10000)
+        if (mode == SplitMode.Percent && sum != PercentTotal)
             throw new ArgumentException("Percentages must add up to 100.00.");
         if (mode == SplitMode.Exact)
             return inputs.Select(p => new Allocation(p.Member, p.Value)).OrderBy(p => p.Member).ToArray();
