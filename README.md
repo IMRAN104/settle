@@ -2,7 +2,7 @@
 
 A group expense book that accounts for every poisha and shows how to settle the balance.
 
-**Live demo:** [wake page](https://fcho4mcew4r6qzguudpxykah3e0orhjn.lambda-url.ap-southeast-2.on.aws/) then https://settle.13-239-163-25.sslip.io
+**Live demo:** [wake page](https://fcho4mcew4r6qzguudpxykah3e0orhjn.lambda-url.ap-southeast-2.on.aws/) then https://settle.demos.imranemon.xyz
 
 The demo server sleeps when idle to save cost, so press the wake button first and give it a minute.
 
