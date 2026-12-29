@@ -1,44 +1,127 @@
 @page "/groups/{Id:int}"
 @implements IDisposable
 @inject BookStore Store
-<PageTitle>@(book?.House.Name ?? "Group") | Settle</PageTitle>
-@if (!loaded) { <p class="muted">Loading...</p> }
-else if (book is null) { <h1>Group unavailable</h1> }
+<PageTitle>@L.Title(book?.House.Name ?? L["Group.Title"])</PageTitle>
+@if (!loaded) { <p class="muted" role="status">@L["Common.Loading"]</p> }
+else if (book is null)
+{
+    <div class="page">
+        <a class="back" href="/">@L["Error.OpenBooks"]</a>
+        <h1>@L["Group.Unavailable"]</h1>
+    </div>
+}
 else
 {
-    <div class="heading"><h1>@book.House.Name</h1><a class="button" href="/groups/@Id/new">Add expense</a></div>
-    <p class="muted">@string.Join(" · ", book.House.People)</p>
-    <section><h2>Expenses</h2>
-    @if (!book.Ledger.Expenses.Any()) { <p>No expenses recorded yet.</p> }
-    else
-    {
-        <div class="scroll"><table><thead><tr><th>Expense</th><th>Paid by</th><th class="num">Taka</th><th>Split</th></tr></thead>
-        <tbody>@foreach (var e in book.Ledger.Expenses.Reverse())
-        {
-            <tr><td><a href="/groups/@Id/edit/@e.Expense.Id">@e.Expense.Label</a><small>Revision @e.Revision</small></td>
-            <td>@book.Name(e.Expense.Payer)</td><td class="num">@Money.Format(e.Expense.Total)</td>
-            <td><details><summary>@e.Expense.Mode</summary>
-            @foreach (var a in book.Ledger.Allocations(e.Expense.Id))
-            { <small>@book.Name(a.Member) @Money.Format(a.Minor)</small> }
-            </details></td></tr>
-        }</tbody></table></div>
-    }</section>
-    <div class="columns"><section><h2>Member balances</h2>
-        <p class="muted">Positive balances are owed money.</p>
-        <table><thead><tr><th>Member</th><th class="num">Taka</th></tr></thead><tbody>
-        @foreach (var member in book.Members)
-        { <tr><td><a href="/groups/@Id/balances/@member">@book.Name(member)</a></td><td class="num">@Money.Format(book.Ledger.Balances[member])</td></tr> }
-        </tbody></table></section>
-        <section><h2>Settle up</h2>
-        <p class="muted">@(Planner.IsExact(book.Ledger.Balances) ? "Fewest transfers for this group." : "Largest balances matched first.")</p>
-        @if (plan.Length == 0) { <p>Everyone is settled.</p> }
-        else
-        {
-            <table><thead><tr><th>From</th><th>To</th><th class="num">Taka</th></tr></thead><tbody>
-            @foreach (var t in plan)
-            { <tr><td>@book.Name(t.From)</td><td>@book.Name(t.To)</td><td class="num">@Money.Format(t.Minor)</td></tr> }
-            </tbody></table>
-        }</section></div>
+    <div class="page page-group">
+        <div class="heading">
+            <h1>@book.House.Name</h1>
+            <a class="btn btn-primary btn-large" href="/groups/@Id/new">@L["Common.AddExpense"]</a>
+        </div>
+        <ul class="roster" aria-label="@L["Group.Members"]">
+            @foreach (var person in book.House.People) { <li>@person</li> }
+        </ul>
+        <section class="panel" aria-labelledby="expenses-heading">
+            <h2 id="expenses-heading">@L["Group.Expenses"]</h2>
+            @if (!book.Ledger.Expenses.Any())
+            {
+                <div class="empty">
+                    <p>@L["Group.NoExpenses"]</p>
+                    <p><a href="/groups/@Id/new">@L["Common.AddExpense"]</a></p>
+                </div>
+            }
+            else
+            {
+                <table class="stack" role="table">
+                    <caption class="sr-only">@L["Group.Expenses"]</caption>
+                    <thead role="rowgroup"><tr role="row">
+                        <th role="columnheader" scope="col">@L["Common.Expense"]</th>
+                        <th role="columnheader" scope="col">@L["Common.PaidBy"]</th>
+                        <th role="columnheader" scope="col" class="num">@L["Common.Taka"]</th>
+                        <th role="columnheader" scope="col">@L["Group.Split"]</th>
+                    </tr></thead>
+                    <tbody role="rowgroup">
+                        @foreach (var e in book.Ledger.Expenses.Reverse())
+                        {
+                            <tr role="row">
+                                <LabelledCell Label="@L["Common.Expense"]">
+                                    <a class="row-link" href="/groups/@Id/edit/@e.Expense.Id">@L.Category(e.Expense.Label)</a>
+                                    <small>@L.Revision(e.Revision)</small>
+                                </LabelledCell>
+                                <LabelledCell Label="@L["Common.PaidBy"]">@book.Name(e.Expense.Payer)</LabelledCell>
+                                <LabelledCell Label="@L["Common.Taka"]" Class="num"><span class="amount">@L.Amount(e.Expense.Total)</span></LabelledCell>
+                                <LabelledCell Label="@L["Group.Split"]">
+                                    <details>
+                                        <summary>@L.Mode(e.Expense.Mode)</summary>
+                                        <ul class="splits">
+                                            @foreach (var a in book.Ledger.Allocations(e.Expense.Id))
+                                            {
+                                                <li><span>@book.Name(a.Member)</span> <span class="num">@L.Amount(a.Minor)</span></li>
+                                            }
+                                        </ul>
+                                    </details>
+                                </LabelledCell>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </section>
+        <div class="columns">
+            <section class="panel" aria-labelledby="balances-heading">
+                <h2 id="balances-heading">@L["Group.Balances"]</h2>
+                <p class="muted">@L["Group.BalancesHint"]</p>
+                <table class="balances">
+                    <caption class="sr-only">@L["Group.Balances"]</caption>
+                    <thead><tr><th scope="col">@L["Group.Member"]</th><th scope="col" class="num">@L["Common.Taka"]</th></tr></thead>
+                    <tbody>
+                        @foreach (var member in book.Members)
+                        {
+                            <tr>
+                                <td><a class="row-link" href="/groups/@Id/balances/@member">@book.Name(member)</a></td>
+                                <td class="num"><BalanceFigure Minor="book.Ledger.Balances[member]" /></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </section>
+            <section class="panel" aria-labelledby="settle-heading">
+                <h2 id="settle-heading">@L["Group.SettleUp"]</h2>
+                <p class="muted">@(Planner.IsExact(book.Ledger.Balances) ? L["Group.PlanExact"] : L["Group.PlanGreedy"])</p>
+                @if (plan.Length == 0)
+                {
+                    <p class="all-settled">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"
+                             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12.5L10 17.5L19 7" /></svg>
+                        @L["Group.Settled"]
+                    </p>
+                }
+                else
+                {
+                    <table class="stack" role="table">
+                        <caption class="sr-only">@L["Group.SettleUp"]</caption>
+                        <thead role="rowgroup"><tr role="row">
+                            <th role="columnheader" scope="col">@L["Group.From"]</th>
+                            <th role="columnheader" scope="col">@L["Group.To"]</th>
+                            <th role="columnheader" scope="col" class="num">@L["Common.Taka"]</th>
+                        </tr></thead>
+                        <tbody role="rowgroup">
+                            @foreach (var t in plan)
+                            {
+                                <tr role="row">
+                                    <LabelledCell Label="@L["Group.From"]">@book.Name(t.From)</LabelledCell>
+                                    <LabelledCell Label="@L["Group.To"]">
+                                        <svg class="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"
+                                             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 12H20M14 6L20 12L14 18" /></svg>@book.Name(t.To)
+                                    </LabelledCell>
+                                    <LabelledCell Label="@L["Common.Taka"]" Class="num"><span class="amount">@L.Amount(t.Minor)</span></LabelledCell>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+            </section>
+        </div>
+    </div>
 }
 @code {
     [Parameter] public int Id { get; set; }

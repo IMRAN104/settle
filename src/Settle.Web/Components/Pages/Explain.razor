@@ -1,20 +1,57 @@
 @page "/groups/{Id:int}/balances/{Member:int}"
 @implements IDisposable
 @inject BookStore Store
-<PageTitle>Balance history | Settle</PageTitle>
-@if (!loaded) { <p class="muted">Loading...</p> }
-else if (book is null || !book.Ledger.Balances.ContainsKey(Member)) { <h1>Member unavailable</h1> }
+<PageTitle>@L.Title(L["Explain.Title"])</PageTitle>
+@if (!loaded) { <p class="muted" role="status">@L["Common.Loading"]</p> }
+else if (book is null || !book.Ledger.Balances.ContainsKey(Member))
+{
+    <div class="page page-explain">
+        @if (book is null) { <a class="back" href="/">@L["Error.OpenBooks"]</a> }
+        else { <a class="back" href="/groups/@Id">@book.House.Name</a> }
+        <h1>@L["Explain.Unavailable"]</h1>
+    </div>
+}
 else
 {
-    <a href="/groups/@Id">@book.House.Name</a>
-    <h1>@book.Name(Member)'s balance</h1>
-    <p class="amount">Tk @Money.Format(book.Ledger.Balances[Member])</p>
-    <section><h2>Ledger entries</h2>
-    <p class="muted">Each change adds to the balance. A correction posts the difference from the previous revision.</p>
-    <div class="scroll"><table><thead><tr><th>Recorded (UTC)</th><th>Expense</th><th>Revision</th><th class="num">Change in Tk</th></tr></thead>
-    <tbody>@foreach (var e in book.Ledger.Explain(Member))
-    { <tr><td>@e.RecordedAt.UtcDateTime.ToString("yyyy-MM-dd HH:mm")</td><td>@e.Label</td><td>@e.Revision</td><td class="num">@Money.Format(e.Change)</td></tr> }
-    </tbody></table></div></section>
+    var entries = book.Ledger.Explain(Member).ToList();
+    <div class="page page-explain">
+        <a class="back" href="/groups/@Id">@book.House.Name</a>
+        <h1>@L["Explain.Heading", book.Name(Member)]</h1>
+        <p class="total"><BalanceFigure Minor="book.Ledger.Balances[Member]" Currency="true" /></p>
+        <section class="panel" aria-labelledby="entries-heading">
+            <h2 id="entries-heading">@L["Explain.Entries"]</h2>
+            <p class="muted">@L["Explain.Hint"]</p>
+            @if (entries.Count == 0)
+            {
+                <p class="empty">@L["Explain.NoEntries"]</p>
+            }
+            else
+            {
+                <table class="stack" role="table">
+                    <caption class="sr-only">@L["Explain.Entries"]</caption>
+                    <thead role="rowgroup"><tr role="row">
+                        <th role="columnheader" scope="col">@L["Explain.Recorded"]</th>
+                        <th role="columnheader" scope="col">@L["Common.Expense"]</th>
+                        <th role="columnheader" scope="col">@L["Common.RevisionHeader"]</th>
+                        <th role="columnheader" scope="col" class="num">@L["Explain.Change"]</th>
+                    </tr></thead>
+                    <tbody role="rowgroup">
+                        @foreach (var e in entries)
+                        {
+                            <tr role="row">
+                                <LabelledCell Label="@L["Explain.Recorded"]">@L.Date(e.RecordedAt)</LabelledCell>
+                                <LabelledCell Label="@L["Common.Expense"]">@L.Category(e.Label)</LabelledCell>
+                                <LabelledCell Label="@L["Common.RevisionHeader"]">@L.Number(e.Revision)</LabelledCell>
+                                <LabelledCell Label="@L["Explain.Change"]" Class="num">
+                                    <span class="amount @BalanceStatuses.Of(e.Change).CssClass()">@L.SignedAmount(e.Change)</span>
+                                </LabelledCell>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </section>
+    </div>
 }
 @code {
     [Parameter] public int Id { get; set; }

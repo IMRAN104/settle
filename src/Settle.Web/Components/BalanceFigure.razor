@@ -1,0 +1,12 @@
+@* A signed balance with its status in words, so the meaning never depends on color alone. *@
+<span class="balance @Kind.CssClass()">
+    <span class="amount">@(Currency ? L.SignedTaka(Minor) : L.SignedAmount(Minor))</span>
+    <span class="balance-status">@L.Status(Kind)</span>
+</span>
+
+@code {
+    [Parameter] public long Minor { get; set; }
+    [Parameter] public bool Currency { get; set; }
+
+    BalanceStatus Kind => BalanceStatuses.Of(Minor);
+}

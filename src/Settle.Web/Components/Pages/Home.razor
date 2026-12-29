@@ -4,26 +4,41 @@
 @implements IDisposable
 @inject BookStore Store
 @inject NavigationManager Nav
-<PageTitle>Group books | Settle</PageTitle>
-<h1>Group books</h1>
-@if (houses is not null)
-{
-    <ul class="books">
-        @foreach (var house in houses)
-        {
-            <li><a href="/groups/@house.Id">@house.Name</a><small>@string.Join(", ", house.People)</small></li>
-        }
-    </ul>
-}
-<section><h2>Start a group</h2>
-<form @onsubmit="Create" @onsubmit:preventDefault>
-    <label>Group name<input @bind="name" maxlength="@BookStore.MaxGroupNameLength" required /></label>
-    <label>Members, separated by commas<input @bind="roster" required /></label>
-    @if (error is not null) { <p role="alert">@error</p> }
-    <button disabled="@saving">Create group</button>
-</form></section>
+<PageTitle>@L.Title(L["Books.Title"])</PageTitle>
+<div class="page page-home">
+    <h1>@L["Books.Title"]</h1>
+    <div class="home-grid">
+        <div class="panel">
+            @if (houses is null) { <p class="muted" role="status">@L["Common.Loading"]</p> }
+            else if (houses.Count == 0)
+            {
+                <div class="empty">
+                    <p>@L["Home.Empty"]</p>
+                    <p><a href="#start">@L["Home.Start"]</a></p>
+                </div>
+            }
+            else
+            {
+                <ul class="books">
+                    @foreach (var house in houses)
+                    {
+                        <li><a class="book-link row-link" href="/groups/@house.Id">@house.Name</a><span class="book-members">@string.Join(", ", house.People)</span></li>
+                    }
+                </ul>
+            }
+        </div>
+        <section class="panel" id="start" aria-labelledby="start-heading">
+            <h2 id="start-heading">@L["Home.Start"]</h2>
+            <form class="form" @onsubmit="Create" @onsubmit:preventDefault>
+                <label class="field"><span class="field-label">@L["Home.GroupName"]</span><input class="input" @bind="name" maxlength="@BookStore.MaxGroupNameLength" required /></label>
+                <label class="field"><span class="field-label">@L["Home.Members"]</span><input class="input" @bind="roster" required /></label>
+                @if (error is not null) { <p class="error-panel" role="alert">@error</p> }
+                <button class="btn btn-primary btn-large" disabled="@saving">@L["Home.Create"]</button>
+            </form>
+        </section>
+    </div>
+</div>
 @code {
-    const string StorageError = "Could not save right now. Try again.";
     List<House>? houses;
     string name = "", roster = "";
     string? error;
@@ -49,8 +64,8 @@
             if (IsActive(saveUri))
                 Nav.NavigateTo($"/groups/{id}");
         }
-        catch (ArgumentException ex) { SetError(saveUri, ex.Message); }
-        catch (Exception ex) when (ex is DbUpdateException or SqliteException) { SetError(saveUri, StorageError); }
+        catch (ArgumentException ex) { SetError(saveUri, L.Message(ex.Message)); }
+        catch (Exception ex) when (ex is DbUpdateException or SqliteException) { SetError(saveUri, L["Common.SaveFailed"]); }
         finally { if (!disposed) saving = false; }
     }
 

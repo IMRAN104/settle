@@ -1,0 +1,8 @@
+@* A ledger cell that repeats its column name, shown only when book.css turns the table into rows on phones. *@
+<td role="cell" class="@Class"><span class="cell-label" aria-hidden="true">@Label</span><div class="cell-value">@ChildContent</div></td>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}
