@@ -1,0 +1,328 @@
+@using Microsoft.Data.Sqlite
+@using Microsoft.EntityFrameworkCore
+@using Microsoft.Extensions.Logging
+@using Microsoft.JSInterop
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+@inject ILogger<CategoryPicker> Log
+@* Editable combobox (ARIA 1.2). Value is the committed label; typing only changes the search. *@
+@* Blazor handles the keys but can't cancel their default actions per key, so this inline handler
+   does: it must not depend on picker.js loading, or Enter on the open list would submit the form. *@
+<div class="field picker" id="category-picker" data-open="@Bool(open)" data-placement="@placement" @ref="wrapper"
+     onkeydown="@KeyDefaults">
+    <label class="field-label" id="category-label" for="category">@L["Edit.Category"]</label>
+    <div class="picker-control">
+        <input class="input picker-input" id="category" role="combobox" autocomplete="off" required
+               aria-expanded="@Bool(open)" aria-controls="category-list" aria-autocomplete="list"
+               aria-activedescendant="@(open ? ActiveId : null)" value="@InputText" @ref="input"
+               placeholder="@L["Picker.Placeholder"]"
+               aria-invalid="@(rejected is null ? null : "true")"
+               aria-describedby="@(rejected is null ? null : "category-error")"
+               @oninput="Search" @onkeydown="Key" @onclick="Open" @onfocusout="Leave" />
+        <button type="button" class="picker-toggle" tabindex="-1" aria-label="@L["Picker.Toggle"]"
+                @onmousedown:preventDefault @onclick="Toggle">
+            <svg class="picker-chevron" aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 20 20"
+                 fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M5 7.5l5 5 5-5" />
+            </svg>
+        </button>
+    </div>
+    @if (open)
+    {
+        @* Pressing anywhere in the list (rows, padding, scrollbar) must not blur the input and close it. *@
+        <ul class="picker-list" id="category-list" role="listbox" aria-labelledby="category-label"
+            @onmousedown:preventDefault>
+            @for (var i = 0; i < visible.Count; i++)
+            {
+                var row = i;
+                var (index, option) = visible[i];
+                var selected = option.Value == Value;
+                <li class="picker-option" role="option" id="@OptionId(index)" aria-selected="@Bool(selected)"
+                    data-active="@Bool(row == active)" @onclick="() => Choose(row)">
+                    <span class="picker-name">
+                        @if (CategoryOptions.Highlight(option.Name, query) is { } part)
+                        {
+                            @part.Before<mark>@part.Match</mark>@part.After
+                        }
+                        else
+                        {
+                            @option.Name
+                        }
+                    </span>
+                    @if (selected)
+                    {
+                        <svg class="picker-check" aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 20 20"
+                             fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M4.5 10.5l3.5 3.5 7.5-8" />
+                        </svg>
+                    }
+                </li>
+            }
+            <li class="picker-option picker-other" role="option" id="@OtherId" aria-selected="false"
+                data-active="@Bool(active == visible.Count)" @onclick="() => Choose(visible.Count)">
+                <span class="picker-name">@L["Picker.Other"]</span>
+            </li>
+        </ul>
+    }
+    @if (rejected is not null) { <p class="field-error" id="category-error">@L["Picker.Unresolved"]</p> }
+    <p class="picker-empty" role="status">@(open && visible.Count == 0 ? L["Picker.NoMatches"] : "")</p>
+    @if (adding)
+    {
+        <div class="picker-custom">
+            <div class="field">
+                <label class="field-label" for="category-custom">@L["Picker.CustomName"]</label>
+                <input class="input" id="category-custom" maxlength="@Ledger.MaxLabelLength" @ref="customInput"
+                       @bind="customName" @bind:event="oninput" @onkeydown="CustomKey"
+                       aria-invalid="@(customError is null ? null : "true")"
+                       aria-describedby="@(customError is null ? null : "category-custom-error")" />
+                @if (customError is not null) { <p class="field-error" id="category-custom-error">@customError</p> }
+            </div>
+            <div class="actions">
+                <button type="button" class="btn btn-primary" disabled="@busy" @onclick="Add">@L["Picker.Add"]</button>
+                <button type="button" class="btn btn-secondary" @onclick="Cancel">@L["Picker.Cancel"]</button>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    const string OtherId = "category-option-other";
+    // Arrows and Escape on the combobox, Enter only while its list is open (closed, Enter submits the
+    // form), and Enter or Escape in the new-name field. Enter also ends a Bengali IME composition,
+    // so a composing keypress is left to the IME.
+    internal const string KeyDefaults =
+        "var t=event.target,k=event.key;if(event.isComposing)return;" +
+        "if(t.matches('.picker-input')?(k==='Enter'?t.getAttribute('aria-expanded')==='true':k==='ArrowUp'||k==='ArrowDown'||k==='Escape')" +
+        ":(k==='Enter'||k==='Escape')&&t.matches('.picker-custom input'))event.preventDefault();";
+    [Parameter] public string Value { get; set; } = "";
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    // The group's saved names and the label the expense had when opened.
+    [Parameter] public IReadOnlyList<string> Custom { get; set; } = [];
+    [Parameter] public string? Current { get; set; }
+    // Saves a new custom name and returns the stored one.
+    [Parameter, EditorRequired] public Func<string, Task<string>> AddCustom { get; set; } = default!;
+    // Runs once the picker no longer blocks saving: a category was taken or the new name cancelled.
+    [Parameter] public EventCallback Settled { get; set; }
+
+    IReadOnlyList<CategoryOption> options = [];
+    List<(int Index, CategoryOption Option)> visible = [];
+    ElementReference wrapper, input, customInput;
+    IJSObjectReference? module;
+    bool open, adding, busy, selectText, revealActive, focusCustom;
+    string? query, customError;
+    // Text left in the field that names no row; kept on screen with an error until fixed.
+    string? rejected;
+    string customName = "", placement = "below";
+    int active;
+
+    string InputText => open && query is not null ? query : rejected ?? L.Category(Value);
+
+    // Why the form must not save yet, or null. While the new-name field is open or its add is in
+    // flight, saving would file the old category and drop the typed name; typed text that names
+    // no row would do the same.
+    public string? SaveBlocker =>
+        adding || busy ? L["Picker.PendingAdd"].Value
+        : rejected is not null ? L["Picker.Unresolved"].Value
+        : null;
+    string ActiveId => active < visible.Count ? OptionId(visible[active].Index) : OtherId;
+    static string OptionId(int index) => $"category-option-{index}";
+    static string Bool(bool value) => value ? "true" : "false";
+
+    protected override void OnParametersSet()
+    {
+        options = CategoryOptions.Build(L, Custom, Current);
+        if (open) Refilter();
+    }
+
+    void Refilter()
+    {
+        var shown = CategoryOptions.Filter(options, query).ToHashSet();
+        visible = [.. options.Select((o, i) => (i, o)).Where(p => shown.Contains(p.o))];
+        active = Math.Min(active, visible.Count);
+    }
+
+    async Task Open()
+    {
+        if (open) return;
+        open = true;
+        query = rejected;
+        Refilter();
+        var committed = visible.FindIndex(v => v.Option.Value == Value);
+        active = Math.Max(committed, 0);
+        selectText = revealActive = true;
+        await Place();
+    }
+
+    async Task Search(ChangeEventArgs e)
+    {
+        var opening = !open;
+        open = true;
+        query = e.Value?.ToString() ?? "";
+        Refilter();
+        active = 0;
+        revealActive = true;
+        if (opening) await Place();
+    }
+
+    async Task Place() => placement = await Js<string>("place", wrapper) ?? "below";
+
+    // Closing drops the search, so the field shows the committed category again.
+    void Close()
+    {
+        open = false;
+        query = null;
+    }
+
+    // Tab or blur with a search still typed: a name that stands for exactly one row is taken,
+    // anything else stays in the field with an error instead of being silently dropped.
+    async Task Leave()
+    {
+        if (!open) return;
+        var typed = query;
+        Close();
+        // Only spaces or invisible joiners count as clearing the search.
+        if (CategoryCatalog.SearchKey(typed).Length == 0)
+        {
+            rejected = null;
+            return;
+        }
+        if (CategoryOptions.Resolve(options, typed) is { } value) await Commit(value);
+        else rejected = typed;
+    }
+
+    async Task Toggle()
+    {
+        if (open) { Close(); return; }
+        await Focus(input);
+        await Open();
+    }
+
+    async Task Key(KeyboardEventArgs e)
+    {
+        if (e.IsComposing) return;
+        switch (e.Key)
+        {
+            case "ArrowDown" or "ArrowUp" when !open: await Open(); break;
+            case "ArrowDown": Move(1); break;
+            case "ArrowUp": Move(-1); break;
+            case "Enter" when open: await Choose(active); break;
+            case "Escape": rejected = null; Close(); break;
+            case "Tab": await Leave(); break;
+        }
+    }
+
+    void Move(int step)
+    {
+        var rows = visible.Count + 1;
+        active = (active + step + rows) % rows;
+        revealActive = true;
+    }
+
+    async Task Choose(int row)
+    {
+        if (row >= visible.Count)
+        {
+            customName = CategoryCatalog.Normalize(query);
+            customError = null;
+            rejected = null;
+            Close();
+            adding = focusCustom = true;
+            return;
+        }
+        var value = visible[row].Option.Value;
+        Close();
+        await Commit(value);
+    }
+
+    async Task Commit(string value)
+    {
+        rejected = null;
+        Value = value;
+        await ValueChanged.InvokeAsync(value);
+        await Settled.InvokeAsync();
+    }
+
+    async Task CustomKey(KeyboardEventArgs e)
+    {
+        if (e.IsComposing) return;
+        if (e.Key == "Enter") await Add();
+        else if (e.Key == "Escape") await Cancel();
+    }
+
+    // A typed name that is already a built-in or a saved name reuses it; only new names are saved.
+    async Task Add()
+    {
+        if (busy) return;
+        busy = true;
+        try
+        {
+            var value = CategoryOptions.Resolve(options, customName) ?? await AddCustom(customName);
+            adding = false;
+            customError = null;
+            await Commit(value);
+            await Focus(input);
+        }
+        catch (ArgumentException ex) { Reject(L.Message(ex.Message)); }
+        catch (EditConflictException ex) { Reject(L.Message(ex.Message)); }
+        catch (Exception ex) when (ex is DbUpdateException or SqliteException) { Reject(L["Common.SaveFailed"]); }
+        finally { busy = false; }
+    }
+
+    void Reject(string message)
+    {
+        customError = message;
+        focusCustom = true;
+    }
+
+    async Task Cancel()
+    {
+        adding = false;
+        customError = null;
+        await Settled.InvokeAsync();
+        await Focus(input);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            module = await Safe(() => JS.InvokeAsync<IJSObjectReference>("import", "./picker.js"));
+        }
+        if (selectText && open) await Js<object>("select", input);
+        if (revealActive && open) await Js<object>("reveal", ActiveId);
+        if (focusCustom && adding) await Focus(customInput);
+        selectText = revealActive = focusCustom = false;
+    }
+
+    Task<T?> Js<T>(string name, params object?[] args) =>
+        module is null ? Task.FromResult(default(T)) : Safe(() => module.InvokeAsync<T>(name, args));
+
+    // The circuit can drop at any moment, and picker.js can fail to load (a stale cache after a
+    // deploy, a proxy rule, a CSP). A lost layout tweak is fine, a crash is not.
+    async Task<T?> Safe<T>(Func<ValueTask<T>> call)
+    {
+        try { return await call(); }
+        catch (JSDisconnectedException) { return default; }
+        catch (TaskCanceledException) { return default; }
+        catch (JSException ex)
+        {
+            Log.LogWarning(ex, "Category picker script call failed; the picker keeps working without it.");
+            return default;
+        }
+    }
+
+    async Task Focus(ElementReference element)
+    {
+        try { await element.FocusAsync(); }
+        catch (JSDisconnectedException) { }
+        catch (TaskCanceledException) { }
+        catch (JSException ex) { Log.LogWarning(ex, "Could not move focus in the category picker."); }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (module is null) return;
+        try { await module.DisposeAsync(); }
+        catch (JSDisconnectedException) { }
+    }
+}
