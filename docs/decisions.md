@@ -88,7 +88,7 @@ Rejected: a `Members` table with its own ids.
 
 Cost: no renaming, adding or removing members after creation, and no way to reorder. Changing the array would silently re-point existing expenses at different people. Names are split on commas, so a name cannot contain one, and duplicates are compared case-insensitively.
 
-## 10. Blazor Interactive Server, one project, no JavaScript written
+## 10. Blazor Interactive Server, one project, little JavaScript
 
 Chosen: Razor components rendered over a SignalR circuit. Pages call `BookStore` directly.
 
@@ -98,6 +98,8 @@ Rejected: Web API plus a JavaScript SPA; MVC with full page posts.
 
 Cost: each open page holds a circuit and server memory. The page needs a live connection. The app depends on the framework's Blazor script from `_framework/blazor.web.js`. The UI is not usable without JavaScript.
 
+Two small scripts were added later, both without a build step or package: `wwwroot/site.js` for the theme, the phone project menu and the skip link, which it makes focus `<main>` in place because `<base href="/">` would otherwise send `#main` to `/#main` and leave the current page (the header is static markup, so it cannot use Blazor events before the circuit starts), and `wwwroot/picker.js`, a module the category picker imports for text selection, scrolling the active option into view and choosing whether the list opens above or below. If `picker.js` fails, the picker still works; only those layout touches are lost. Cancelling the default action of the picker's keys (so Enter on the open list chooses a row instead of submitting the form) is an inline `onkeydown` attribute on the picker's markup rather than part of `picker.js`, so it holds even when the module does not load.
+
 ## 11. SQLite file with `EnsureCreated`
 
 Chosen: one SQLite file, created on startup if absent. Path from `ConnectionStrings__Settle`, default `Data Source=settle.db`. Docker keeps it in a named volume.
@@ -106,7 +108,7 @@ Why: zero setup for a household tool. The file is easy to copy as a backup.
 
 Rejected: a server database (more to operate, not needed for one trusted household); EF migrations (more machinery than a two-table model seemed to need).
 
-Cost: `EnsureCreated` does not alter an existing database. A future schema change would need migrations or a manual step. Only one app instance should write to the file.
+Cost: `EnsureCreated` does not alter an existing database. Only one app instance should write to the file. When custom categories added a `Categories` table, `Initialize` also runs `CREATE TABLE IF NOT EXISTS` and `CREATE UNIQUE INDEX IF NOT EXISTS` for it, so an older `settle.db` gains the table on the next start and keeps its bills. Any further schema change would need the same kind of step or real migrations.
 
 ## 12. Guarding Blazor pages against stale async work
 
@@ -123,3 +125,33 @@ Chosen: `tests/Settle.Tests/TestHarness.cs` provides a `Renderer` subclass, a te
 Why: it keeps the test project to xUnit, the test SDK and coverlet, and lets tests hold a database read open with a gate to force race orderings.
 
 Cost: these tests do not run a browser, a real SignalR circuit or the JavaScript. Rendering behaviour that only appears there is untested. See [limitations.md](limitations.md).
+
+## 14. Framework localization with resx, a cookie and English message keys
+
+Chosen: `AddLocalization` with `SharedResource.resx` and `SharedResource.bn.resx`, request localization that reads only the culture cookie, and a GET `/culture` endpoint that sets it. Validation messages stay in English in the domain and are translated at the page by using the English text as the resource key.
+
+Why: it is the standard ASP.NET Core mechanism and needs no package. A new language is one resx file and one entry in `Languages.Supported`. Keeping the domain in English means `Settle.Domain` has no web or resource dependency, and an untranslated message still reaches the user in English. The cookie makes English the default for everyone and the choice explicit. A Blazor circuit keeps the culture it started with, so the switch has to reload the page, and a form submit does that without JavaScript.
+
+Rejected: error codes on the domain exceptions (more change to the domain for the same result); `Accept-Language` detection (a Bangladeshi visitor with an English browser would get a surprise, and the reverse); translating the seeded Mirpur data (it is user data and should look the same in both languages).
+
+Cost: if someone rewords a domain message, its Bengali text stops matching and the message shows in English. `LocalizationTests` catches this for the messages it triggers. Messages that embed limits such as 200 characters repeat the number in the Bengali text.
+
+For Bengali I wrote the words people use in a mess (খরচ, কে দিয়েছে, ভাগ, পাওনা-দেনা, মেম্বার, হিসাব মেটানো) instead of formal ones such as ব্যয় or পরিশোধ. A test keeps a few formal words out of the Bengali resources.
+
+## 15. Categories stored as stable codes, custom names per group
+
+Chosen: built-in categories are stored in the expense label as `category:<key>` (for example `category:gas`) and shown through `Category.<key>` resources. A custom category is stored as the name the user typed, and the group's custom names live in a `Categories` table keyed by group with a unique `(HouseId, Name)` index. Any other label is shown as it is.
+
+Why: the code keeps an expense filed under the same category whichever language was on screen when it was recorded, and the name changes with the page. Keeping the code in the existing `Label` column means no change to `BillRow`, the ledger or the domain, and old free-text labels need no conversion. Custom names belong to a group because one mess's "Murgi" or "Cable bill" is noise in another's list. Names are compared after trimming and Unicode composition (NFC), case-insensitively, so a name typed twice on different keyboards is reused rather than duplicated. A custom name cannot start with `category:`.
+
+Rejected: global custom names (one household's words leak into every group); a separate category column with a foreign key (a schema change to the bills table and a migration for every old row); free text with suggestions (the brief asked to stop typing mistakes).
+
+Cost: built-ins cannot be renamed per group, and a custom name cannot be renamed or removed from the list yet. Because of that, and because there is no sign-in, each group is capped at 50 custom names so typos and junk cannot grow the list or the database without bound. Renaming a resource string changes how every past expense with that code is shown, which is the intent.
+
+## 16. Theme in localStorage, set before first paint
+
+Chosen: the OS preference (`prefers-color-scheme`) by default, a header toggle that writes `ie.theme` to `localStorage`, and `site.js` loaded synchronously in `<head>` before `book.css`, which sets `data-theme` on `<html>`. Colors come from the brand tokens in `book.css` for both themes.
+
+Why: the same key and script are shared by the other projects in the brand, so the choice carries across them on one origin. Setting the attribute before the stylesheet loads avoids a flash of the wrong theme without a server round trip. A cookie would let the server render the attribute, but the server does not otherwise need the theme.
+
+Cost: the theme is per browser, not per user. With JavaScript off the page stays in the light theme, though the app needs JavaScript for Blazor anyway.

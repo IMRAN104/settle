@@ -7,7 +7,7 @@ This page describes what the code in `src/` does today. File names are given so 
 | Project | Depends on | Contents |
 | --- | --- | --- |
 | `src/Settle.Domain` | nothing | `Money`, `Allocator`, `Ledger`, `Planner`. Pure functions and one in-memory class. No I/O. |
-| `src/Settle.Web` | `Settle.Domain`, EF Core SQLite | Blazor Interactive Server app. `BookStore` and the EF model in `Data/`, Razor pages in `Components/`. |
+| `src/Settle.Web` | `Settle.Domain`, EF Core SQLite | Blazor Interactive Server app. `BookStore` and the EF model in `Data/`, Razor pages in `Components/`, English and Bengali strings in `Resources/`, culture handling in `Localization/`. |
 | `tests/Settle.Tests` | both projects, xUnit | Domain tests, SQLite integration tests, and page tests that drive the Razor components through a small custom renderer. |
 
 `Directory.Build.props` sets `net10.0`, nullable reference types, implicit usings and `TreatWarningsAsErrors` for every project. The domain project has no package references.
@@ -52,6 +52,14 @@ flowchart TB
 | `Mirpur` | `Web/Data/Mirpur.cs` | The seeded demo group and its three opening expenses. |
 | Pages | `Web/Components/Pages/*.razor` | `Home` (list and create), `Group` (expenses, balances, plan), `Edit` (add and correct), `Explain` (one member's entries). |
 | `Routes` | `Web/Components/Routes.razor` | Router, not-found page and a route-keyed `ErrorBoundary`. |
+| `Languages` | `Web/Localization/Languages.cs` | The supported cultures (`en`, `bn`), `AddSettleLocalization` and the cookie-only request localization options. |
+| `CultureEndpoint` | `Web/Localization/CultureEndpoint.cs` | `GET /culture?culture=bn&returnUrl=...` sets the culture cookie and redirects to a local URL. |
+| `Localized`, `Digits` | `Web/Localization/*.cs` | Display helpers for amounts, dates, counts, split modes and validation messages, and the digit conversion both ways. |
+| `LanguageSwitcher` | `Web/Components/LanguageSwitcher.razor` | The English / বাংলা buttons in the header. |
+| `CategoryCatalog`, `CategoryOptions` | `Web/Data/Category*.cs` | The built-in category keys and their stored `category:<key>` codes, name normalization, and the picker rows: building, searching in every language, highlighting and resolving a typed name to an existing row. |
+| `CategoryPicker` | `Web/Components/CategoryPicker.razor`, `wwwroot/picker.js` | The editable combobox on the expense form, with the custom name field. |
+| `BalanceFigure`, `LabelledCell` | `Web/Components/*.razor` | A signed balance with its status in words, and a table cell that repeats its column name for the phone layout. |
+| Brand components | `Web/Components/Brand/*.razor`, `wwwroot/site.js` | The shared header (mark, project links, language switch, theme toggle), footer and head tags; the theme and phone menu script. |
 
 ## Data model
 
@@ -159,6 +167,28 @@ Guards that exist in the pages:
 - Save guards. `Edit` and `Home` ignore a second submit while one is in flight, disable the button, and skip the redirect and the error text if the user navigated away or the page was disposed.
 - `ErrorBoundary` keyed by route and route values. Navigating to another page or group resets it. "Try again" calls `Recover`.
 
+## Categories
+
+`Edit` loads the group's custom names with `BookStore.Categories` next to the book and passes them, with the label the expense had when opened, to `CategoryPicker`. The picker keeps the committed value apart from the search text: typing only filters, and the expense label changes only when a row is chosen. Leaving the field (Tab or blur) with text still typed takes the row that text names exactly, by any language or as a saved name; text that names no row stays in the field with an error, and `Edit` refuses to save until it is fixed, so a typed category is never silently dropped. Rows are the built-ins in catalog order, then the group's names in the order they were added, then the opened expense's old label if it is neither. "+ Add a new category" opens a name field prefilled from the search. `Add` first resolves the name against existing rows (a built-in by any language, or a saved name) and only calls `BookStore.AddCategory` for a new one, which stores it under the group inside an immediate transaction and returns the stored spelling. While that name field is open, including after a failed add or while the add is in flight, `Edit` also refuses to save and asks the user to add or cancel the name first; the picker reports both cases through `CategoryPicker.SaveBlocker`. Display everywhere goes through `L.Category(label)`, which turns a `category:<key>` code into the current language and leaves any other label as typed.
+
+## Theme and layout
+
+`site.js` runs in `<head>` before `book.css` and sets `data-theme="light"` or `"dark"` on `<html>` from `localStorage` (`ie.theme`) or the OS preference, then wires the header toggle and follows OS changes until the user chooses. `book.css` defines the brand tokens for both themes and switches on `data-theme`. Breakpoints follow `DESIGN-ASTRA.md`: one column below 768px, paired fields from 768px, two-column sections from 1025px. Below 768px the expense, history and settlement tables become one row per entry, and `LabelledCell` supplies the column name that the hidden header no longer shows.
+
+## Localization
+
+All page text comes from `IStringLocalizer<SharedResource>`, injected as `L` in `_Imports.razor`. The strings are in `Resources/SharedResource.resx` (English, the neutral resources) and `Resources/SharedResource.bn.resx`. Page labels use short keys such as `Group.SettleUp`.
+
+Validation messages are thrown in English by `Money`, `Allocator`, `Ledger`, `PortionInput` and `BookStore`. The domain knows nothing about languages. The pages pass the message through `L.Message`, which looks the English text up as a resource key. A message that has no entry is shown as it was thrown.
+
+Culture selection:
+
+1. `UseRequestLocalization` reads only the `.AspNetCore.Culture` cookie. Without it, or with a culture that is not in `Languages.Supported`, the request runs as `en`. `Accept-Language` is ignored.
+2. The header switch is a plain GET form to `/culture`, so the interactive router does not intercept it. The endpoint accepts only supported cultures and only local return URLs (one leading `/`, not `//` or `/\`, no control characters), then redirects.
+3. The browser reloads the page. The new circuit starts under the new culture, and `<html lang>` follows `CultureInfo.CurrentUICulture`.
+
+Formatting: the amount and date patterns are resources (`Format.Amount` is `0.00` in English and `#,##0.00` in Bengali, which gives lakh grouping; `Format.DateTime` is `yyyy-MM-dd HH:mm` and `d MMMM yyyy, HH:mm`). .NET always formats with ASCII digits, so `Digits.ToNative` swaps in `NumberFormat.NativeDigits` for the current culture. On input, `Digits.ToAscii` turns any Unicode decimal digit into ASCII before `Money.Parse` or the share parser runs, so `১২০.৫০` and `120.50` save the same amount. `Money.Parse` itself still accepts ASCII only. Edit forms prefill amounts in ASCII.
+
 ## Concurrency model
 
 - One `BookStore` singleton and a `DbContext` factory. Each operation creates its own context.
@@ -168,4 +198,4 @@ Guards that exist in the pages:
 
 ## Startup
 
-`Program.cs` registers Razor components with interactive server rendering, `AddDbContextFactory<HouseBook>` using `ConnectionStrings:Settle` (default `Data Source=settle.db`), and `BookStore` as a singleton. It calls `BookStore.Initialize()` before serving. `Initialize` runs in an immediate transaction, calls `EnsureCreated`, and seeds Mirpur Mess only when the `Houses` table is empty.
+`Program.cs` registers Razor components with interactive server rendering, `AddDbContextFactory<HouseBook>` using `ConnectionStrings:Settle` (default `Data Source=settle.db`), `BookStore` as a singleton and localization with `Resources` as the resource path. Before static files and routing it adds request localization, and it maps the `/culture` endpoint. It calls `BookStore.Initialize()` before serving. `Initialize` runs in an immediate transaction, calls `EnsureCreated`, adds the `Categories` table and index to an older database if they are missing, and seeds Mirpur Mess only when the `Houses` table is empty.

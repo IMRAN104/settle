@@ -68,6 +68,18 @@ flowchart LR
 3. The ledger credits the payer and debits the people sharing the bill. An edit appends a full revision. On replay, only the change from the previous revision affects each balance, and members whose amount did not change get no entry. Saving takes the SQLite write lock before checking the expected revision, so when two people edit the same entry the second one is told to reload instead of silently replacing the first.
 4. The planner matches the largest debtor with the largest creditor to get a working plan. When eight or fewer people have an open balance, it also searches other matches and keeps the shortest plan. The true minimum is NP-hard in general. Larger groups get a greedy plan that clears every balance and can take extra transfers.
 
+## English and Bangla
+
+The header has an **English | বাংলা** switch. The Bangla screens use the words a mess manager would write in the khata (খরচ, কে দিয়েছে, ভাগ, পাওনা-দেনা, হিসাব মেটানো), with Bengali digits and lakh grouping for amounts (১,০০০.০০) and dates such as ৫ জানুয়ারী ২০২৬, ১৩:০০. The amount and share boxes accept both ১২০ and 120. Names and labels you type, including the Mirpur demo data, are shown exactly as entered. The choice is kept in a cookie, and English is the default.
+
+To add a language, copy `src/Settle.Web/Resources/SharedResource.bn.resx` to `SharedResource.<culture>.resx`, translate the values and add the culture name to `Languages.Supported` in `src/Settle.Web/Localization/Languages.cs`. The switch, cookie and digit handling pick it up from there. `LocalizationTests` fails if a key is missing from either side.
+
+## Categories, themes and phones
+
+The expense form picks its category from a searchable list instead of a free text box, so the same bill is not filed as "Bazar", "bazaar" and "bajar". The list holds the common mess costs: bazar, rice, gas, electricity, water, internet, house rent, maid (bua), transport, repairs and miscellaneous. Typing filters the list by both the English and the Bangla name, so "gas" and "গ্যাস" find the same row in either language. Built-ins are saved as a stable code (`category:gas`) and shown in the page language, so switching to Bangla relabels old entries too. **+ Add a new category** adds a name of your own. It is saved for that group and offered again next time; typing an existing name reuses it. Labels typed before the list existed, such as Friday bazar, are shown as typed and stay selectable when you correct that expense.
+
+The header carries the Imran Emon mark, links to the other projects, the language switch and a light/dark toggle. The theme follows the operating system until you press the toggle; the choice is kept in `localStorage` and applied by a small script in `<head>` before the stylesheet, so the page never flashes the wrong theme. The layout is built for phones at about 390px up to wide desktops: forms stack, the header wraps, controls are at least 44px tall, and the expense and history tables turn into labelled rows on narrow screens instead of scrolling sideways.
+
 ## Design choices and limits
 
 Money lives in signed 64-bit minor units. A single expense is capped at half the 64-bit range, so a correction that moves a whole bill to another payer still fits. Allocation uses wider integer products so multiplying a large amount by a weight cannot overflow before division. Seeded randomized tests cover all split modes, replay corrections across the ledger and apply the proposed transfers. Integration tests run the store against a temporary SQLite file, including concurrent edits of one expense. A separate zero-sum partition calculation checks the exact planner on small random groups.

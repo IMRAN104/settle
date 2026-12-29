@@ -13,6 +13,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.JSInterop;
 using Settle.Web.Data;
+using Settle.Web.Localization;
 
 namespace Settle.Tests;
 
@@ -48,19 +49,24 @@ internal sealed class TempDatabase : IDisposable
         CreateHost(nav, s =>
             s.AddDbContextFactory<HouseBook>(o => o.UseSqlite($"Data Source={Path}").AddInterceptors(interceptor)));
 
-    private static BlazorTestHost CreateHost(TestNavigationManager nav, Action<IServiceCollection> configureFactory)
+    public BlazorTestHost CreateHost(TestNavigationManager nav, IJSRuntime js) =>
+        CreateHost(nav, s => s.AddSingleton(Factory), js);
+
+    private static BlazorTestHost CreateHost(TestNavigationManager nav, Action<IServiceCollection> configureFactory, IJSRuntime? js = null)
     {
         var services = new ServiceCollection();
         configureFactory(services);
         var provider = services
             .AddSingleton<ILoggerFactory>(NullLoggerFactory.Instance)
             .AddSingleton<ILogger<BookStore>>(NullLogger<BookStore>.Instance)
+            .AddSingleton(typeof(ILogger<>), typeof(NullLogger<>))
             .AddSingleton<NavigationManager>(nav)
             .AddSingleton<INavigationInterception, NoOpNavigationInterception>()
             .AddSingleton<IScrollToLocationHash, NoOpScrollToLocationHash>()
-            .AddSingleton<IJSRuntime, NoOpJsRuntime>()
+            .AddSingleton(js ?? new NoOpJsRuntime())
             .AddSingleton<IErrorBoundaryLogger, NoOpErrorBoundaryLogger>()
             .AddSingleton<BookStore>()
+            .AddSettleLocalization()
             .BuildServiceProvider();
         return new BlazorTestHost(provider);
     }
@@ -154,18 +160,40 @@ internal sealed class NoOpJsRuntime : IJSRuntime
     public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) => ValueTask.FromResult(default(TValue)!);
 }
 
+// A browser where picker.js could not be fetched: every dynamic import rejects.
+internal sealed class FailingImportJsRuntime : IJSRuntime
+{
+    public int Imports { get; private set; }
+
+    public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>
+        InvokeAsync<TValue>(identifier, CancellationToken.None, args);
+
+    public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args)
+    {
+        if (identifier != "import") return ValueTask.FromResult(default(TValue)!);
+        Imports++;
+        throw new JSException("Failed to fetch dynamically imported module: http://localhost/picker.js");
+    }
+}
+
 internal sealed class NoOpErrorBoundaryLogger : IErrorBoundaryLogger
 {
     public ValueTask LogErrorAsync(Exception exception) => ValueTask.CompletedTask;
 }
 
 #pragma warning disable BL0006
-internal sealed class BlazorTestHost(ServiceProvider services)
-    : Renderer(services, NullLoggerFactory.Instance)
+internal sealed class BlazorTestHost : Renderer
 {
-    private readonly ServiceProvider services = services;
+    private readonly ServiceProvider services;
     private readonly Lock sync = new();
     private readonly LinkedList<TaskCompletionSource> displayWaiters = new();
+
+    public BlazorTestHost(ServiceProvider services) : base(services, NullLoggerFactory.Instance)
+    {
+        this.services = services;
+        // Lets components call ElementReference.FocusAsync; the no-op runtime answers it.
+        ElementReferenceContext = new WebElementReferenceContext(services.GetRequiredService<IJSRuntime>());
+    }
 
     public List<Exception> UnhandledExceptions { get; } = [];
     public override Dispatcher Dispatcher { get; } = Dispatcher.CreateDefault();
@@ -293,8 +321,93 @@ internal sealed class BlazorTestHost(ServiceProvider services)
     public Task<bool> IsButtonDisabledAsync(int componentId, string buttonText) =>
         Dispatcher.InvokeAsync(() => FindElement(componentId, (frames, i, end) => MatchButtonDisabled(frames, i, end, buttonText), false));
 
+    // Finds a control wrapped by its label, or one the label points at with for="id".
     public Task<ulong> FindInputChangeHandlerAsync(int componentId, string labelText) =>
-        Dispatcher.InvokeAsync(() => FindElement(componentId, (frames, i, end) => MatchLabelControl(frames, i, end, labelText), 0UL));
+        Dispatcher.InvokeAsync(() =>
+        {
+            var wrapped = FindElement(componentId, (frames, i, end) => MatchLabelControl(frames, i, end, labelText), 0UL);
+            if (wrapped != 0) return wrapped;
+            var target = FindElement(componentId, (frames, i, end) => MatchLabelFor(frames, i, end, labelText), (string?)null);
+            return target is null ? 0UL : FindElement(componentId, (frames, i, end) => MatchById(frames, i, end, target, "onchange"), 0UL);
+        });
+
+    public async Task OpenCategoriesAsync(int componentId)
+    {
+        var open = await Dispatcher.InvokeAsync(() =>
+            FindElement(componentId, (frames, i, end) => MatchById(frames, i, end, "category", "onclick"), 0UL));
+        if (open == 0)
+            throw new InvalidOperationException("No category picker found.");
+        await ClickAsync(open);
+    }
+
+    // Types into the category picker and presses Enter. With no match that opens the custom
+    // name field prefilled from the search, which the add button then saves for the group.
+    public async Task ChooseCategoryAsync(int componentId, string text, string addButton = "Add")
+    {
+        var (search, key) = await Dispatcher.InvokeAsync(() => (
+            FindElement(componentId, (frames, i, end) => MatchById(frames, i, end, "category", "oninput"), 0UL),
+            FindElement(componentId, (frames, i, end) => MatchById(frames, i, end, "category", "onkeydown"), 0UL)));
+        if (search == 0 || key == 0)
+            throw new InvalidOperationException("No category picker found.");
+        await Dispatcher.InvokeAsync(() => DispatchEventAsync(search, new EventFieldInfo(), new ChangeEventArgs { Value = text }));
+        await Dispatcher.InvokeAsync(() => DispatchEventAsync(key, new EventFieldInfo(), new KeyboardEventArgs { Key = "Enter" }));
+        var add = await FindButtonClickHandlerAsync(componentId, addButton);
+        if (add != 0) await ClickAsync(add);
+    }
+
+    // Fires one event on the element with this id, for controls the label helpers can't reach.
+    public async Task DispatchByIdAsync(int componentId, string id, string eventName, EventArgs args)
+    {
+        var handler = await Dispatcher.InvokeAsync(() =>
+            FindElement(componentId, (frames, i, end) => MatchById(frames, i, end, id, eventName), 0UL));
+        if (handler == 0)
+            throw new InvalidOperationException($"No {eventName} handler on #{id}.");
+        await Dispatcher.InvokeAsync(() => DispatchEventAsync(handler, new EventFieldInfo(), args));
+    }
+
+    // Opens the picker's "+ Add a new category" field and types a name into it, without adding.
+    public async Task StartCustomCategoryAsync(int componentId, string name)
+    {
+        await OpenCategoriesAsync(componentId);
+        await DispatchByIdAsync(componentId, "category-option-other", "onclick", new MouseEventArgs());
+        await DispatchByIdAsync(componentId, "category-custom", "oninput", new ChangeEventArgs { Value = name });
+    }
+
+    // Types into the category picker without choosing a row, like a user who then tabs away.
+    public async Task TypeCategoryAsync(int componentId, string text)
+    {
+        var search = await Dispatcher.InvokeAsync(() =>
+            FindElement(componentId, (frames, i, end) => MatchById(frames, i, end, "category", "oninput"), 0UL));
+        if (search == 0)
+            throw new InvalidOperationException("No category picker found.");
+        await Dispatcher.InvokeAsync(() => DispatchEventAsync(search, new EventFieldInfo(), new ChangeEventArgs { Value = text }));
+    }
+
+    // Leaves the category field by Tab (keydown, then the blur it causes) or by a pointer elsewhere.
+    public async Task LeaveCategoryAsync(int componentId, bool byTab)
+    {
+        if (byTab)
+        {
+            var key = await Dispatcher.InvokeAsync(() =>
+                FindElement(componentId, (frames, i, end) => MatchById(frames, i, end, "category", "onkeydown"), 0UL));
+            await Dispatcher.InvokeAsync(() => DispatchEventAsync(key, new EventFieldInfo(), new KeyboardEventArgs { Key = "Tab" }));
+        }
+        var blur = await Dispatcher.InvokeAsync(() =>
+            FindElement(componentId, (frames, i, end) => MatchById(frames, i, end, "category", "onfocusout"), 0UL));
+        if (blur == 0)
+            throw new InvalidOperationException("No category picker found.");
+        await Dispatcher.InvokeAsync(() => DispatchEventAsync(blur, new EventFieldInfo(), new FocusEventArgs { Type = "focusout" }));
+    }
+
+    // The attributes rendered on the element with this id, or null when there is none.
+    public Task<Dictionary<string, string?>?> GetAttributesAsync(int componentId, string id) =>
+        Dispatcher.InvokeAsync(() => FindElement(componentId, (frames, i, end) =>
+        {
+            var attributes = new Dictionary<string, string?>(StringComparer.Ordinal);
+            for (var j = i + 1; j < end && frames[j].FrameType == RenderTreeFrameType.Attribute; j++)
+                attributes[frames[j].AttributeName] = frames[j].AttributeValue?.ToString();
+            return attributes.TryGetValue("id", out var found) && found == id ? (true, attributes) : default;
+        }, (Dictionary<string, string?>?)null));
 
     public Task<ulong> FindControlByAriaLabelAsync(int componentId, string ariaLabel) =>
         Dispatcher.InvokeAsync(() => FindElement(componentId, (frames, i, end) => MatchAriaControl(frames, i, end, ariaLabel), 0UL));
@@ -418,6 +531,36 @@ internal sealed class BlazorTestHost(ServiceProvider services)
             }
         }
         return handlerId != 0 && text.ToString().Trim() == labelText ? (true, handlerId) : default;
+    }
+
+    private static (bool Found, string? Value) MatchLabelFor(RenderTreeFrame[] frames, int index, int end, string labelText)
+    {
+        if (!string.Equals(frames[index].ElementName, "label", StringComparison.OrdinalIgnoreCase))
+            return default;
+        string? target = null;
+        var text = new StringBuilder();
+        for (var j = index + 1; j < end; j++)
+        {
+            ref var child = ref frames[j];
+            if (child.FrameType == RenderTreeFrameType.Attribute && child.AttributeName == "for")
+                target = child.AttributeValue?.ToString();
+            else if (child.FrameType == RenderTreeFrameType.Text)
+                text.Append(child.TextContent);
+        }
+        return target is not null && text.ToString().Trim() == labelText ? (true, target) : default;
+    }
+
+    private static (bool Found, ulong Value) MatchById(RenderTreeFrame[] frames, int index, int end, string id, string eventName)
+    {
+        string? foundId = null;
+        ulong handlerId = 0;
+        for (var j = index + 1; j < end && frames[j].FrameType == RenderTreeFrameType.Attribute; j++)
+        {
+            ref var attr = ref frames[j];
+            if (attr.AttributeName == "id") foundId = attr.AttributeValue?.ToString();
+            else if (string.Equals(attr.AttributeName, eventName, StringComparison.OrdinalIgnoreCase)) handlerId = attr.AttributeEventHandlerId;
+        }
+        return foundId == id && handlerId != 0 ? (true, handlerId) : default;
     }
 
     private static (bool Found, ulong Value) MatchAriaControl(RenderTreeFrame[] frames, int index, int end, string ariaLabel)

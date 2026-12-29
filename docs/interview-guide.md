@@ -94,6 +94,9 @@ The router reuses a page instance when only route values change, so an older rea
 **How are errors shown?**
 Domain and store validation throw `ArgumentException` with a user-readable message, which forms display. Conflicts and busy errors use `EditConflictException`. Storage errors show "Could not save right now. Try again." Anything else reaches a route-keyed `ErrorBoundary` that shows a generic panel with a "Try again" button.
 
+**How does the Bengali version work?**
+Standard ASP.NET Core localization: two resx files, a cookie read by `UseRequestLocalization`, and a `/culture` endpoint that sets the cookie and redirects to a local URL. A Blazor circuit keeps its starting culture, so switching reloads the page. Domain messages stay English and are translated at the page by using the English text as the key. Amounts and dates are formatted from resource patterns, then ASCII digits are swapped for the culture's native digits. Inputs accept either digit set by converting to ASCII before parsing, so `Money.Parse` did not change.
+
 ## Testing
 
 **What do the tests cover, and how big is the suite?**

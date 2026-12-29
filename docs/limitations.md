@@ -9,7 +9,7 @@ A small group expense book for a trusted household. It records who paid for what
 ## What it is not
 
 - Not a payments app. The settlement plan is a suggestion. Nothing moves money and nothing records that a transfer happened. After people pay each other, the balances shown do not change.
-- Not multi-currency. There is one unit, shown as Tk, with two decimal places. There is no FX, no currency field and no localisation of number formats.
+- Not multi-currency. There is one unit, shown as Tk in English and টাকা in Bengali, with two decimal places. There is no FX and no currency field.
 - Not multi-user in the sense of accounts. There is no login, no per-user permissions and no record of who made an edit.
 - Not a public service. See the security section below.
 
@@ -19,7 +19,7 @@ A small group expense book for a trusted household. It records who paid for what
 - Groups cannot be renamed or deleted.
 - The roster is fixed when the group is created. Members cannot be added, renamed, removed or reordered. Ids are positions in the roster, so changing the stored array by hand would re-point existing expenses at other people.
 - Member names cannot contain a comma, because the roster is typed as a comma-separated list. Duplicates are compared case-insensitively and rejected.
-- An expense has no date field. The only time recorded is the server's UTC clock at save, shown on the balance history page in UTC.
+- An expense has no date field. The only time recorded is the server's UTC clock at save. The balance history shows it in UTC on a 24-hour clock in English, and in Dhaka time (UTC+6) on a 12-hour clock with the part of the day (সকাল, দুপুর, রাত and so on) in Bengali.
 - No search, filtering, paging, export or import. The group page lists every expense.
 - No receipts, notifications or mobile app.
 
@@ -49,7 +49,8 @@ Cumulative balances are checked for overflow. If a new revision would push any b
 
 ## Data and schema
 
-- The database is created with `EnsureCreated`. There are no migrations, so a future model change would not update an existing file by itself.
+- The database is created with `EnsureCreated`. There are no migrations. The `Categories` table is added to older files by an explicit `CREATE TABLE IF NOT EXISTS` at startup; any other model change would need its own step.
+- Custom categories cannot be renamed or removed, and built-ins cannot be hidden per group. A group can save at most 50 custom names (`BookStore.MaxCustomCategories`); after that the picker shows a localized error and only existing names can be picked. With no sign-in, any visitor to a group URL can use up that allowance.
 - Bills are never updated or deleted by the app. There is no backup feature. Backing up means copying the SQLite file (or the Docker volume) while the app is idle.
 - If a stored row cannot be read (for example `Portions` is JSON `null`), the read throws `InvalidDataException`, and the page shows the generic error panel instead of a partial book.
 
@@ -67,10 +68,18 @@ The threat model is a household on a trusted network.
 
 ## Testing gaps
 
-- The page tests drive Razor components through a custom renderer with no-op JavaScript interop. No test runs a browser, a real SignalR circuit, CSS or the Blazor client script.
+- The page tests drive Razor components through a custom renderer with no-op JavaScript interop. No test runs a browser, a real SignalR circuit, CSS or the Blazor client script. I checked the language switch, a Bengali circuit and Bengali-digit entry once by hand in headless Chromium; that check is not part of the test suite. The picker's keyboard handling is tested through its C# event handlers, and `site.js` and the picker's inline key handler (read from the rendered form while `picker.js` fails to import) run under Node against a fake DOM (`ThemeScriptTests` and `PickerScriptTests`, which need `node` on `PATH`). `StylesheetTests` read a few rules from `book.css` as text. The rendered layout, contrast in both themes and `picker.js` (selection, scrolling, placement) were not checked by an automated test.
 - Concurrency is tested with 8 parallel appends against a temporary SQLite file, and a forced busy condition. It is not a stress test and does not cover multiple processes.
 - The planner search is cross-checked against an independent calculation for 200 seeded random groups of 2 to 8 accounts with small balances. There is no formal proof, and larger balances or sizes are not cross-checked.
 - Random tests use fixed seeds, so they are repeatable but also explore only the same cases each run.
+
+## Languages
+
+- English and Bengali only. Bengali amounts use lakh grouping and Bengali digits; English amounts keep the earlier `0.00` form without grouping.
+- English times on the balance history stay UTC, labelled as such; Bengali times are Asia/Dhaka. The zone is fixed per language, not per visitor. If the server has no tz database, Dhaka falls back to a fixed UTC+6 offset, which matches Bangladesh's current rules (no daylight saving).
+- Month names come from the ICU data shipped with .NET (জানুয়ারী). Containers built with invariant globalization would lose them; the current Dockerfile does not set that mode.
+- Translated validation messages are matched by their exact English text. A reworded message falls back to English until the Bengali resource is updated.
+- Bengali text is checked by tests for coverage and script, and by me for wording. It has not been reviewed by a group of real mess users.
 
 ## Not verified in this environment
 
