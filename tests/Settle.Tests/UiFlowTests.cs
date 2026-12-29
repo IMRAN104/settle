@@ -131,7 +131,7 @@ public sealed class UiFlowTests : IDisposable
         await host.SetInputAsync(rootId, "Hasan", false);
         Assert.Equal(0UL, await host.FindControlByAriaLabelAsync(rootId, "Hasan Taka"));
 
-        await host.SetInputAsync(rootId, "What was it for?", "Exact dinner");
+        await host.ChooseCategoryAsync(rootId, "Exact dinner");
         await host.SetInputAsync(rootId, "Amount in taka", "600");
         await host.SetAriaInputAsync(rootId, "Imran Taka", "300");
         await host.SetAriaInputAsync(rootId, "Rafi Taka", "200");
@@ -205,7 +205,7 @@ public sealed class UiFlowTests : IDisposable
         var rootId = await host.MountAsync<Routes>();
         await host.WaitForTextAsync(rootId, "Record expense");
 
-        await host.SetInputAsync(rootId, "What was it for?", "Tea");
+        await host.ChooseCategoryAsync(rootId, "Tea");
         await host.SetInputAsync(rootId, "Amount in taka", "bad");
         await host.SubmitFormAsync(rootId);
 
@@ -262,7 +262,7 @@ public sealed class UiFlowTests : IDisposable
         var rootId = await host.MountAsync<Routes>();
         await host.WaitForTextAsync(rootId, "Record expense");
 
-        await host.SetInputAsync(rootId, "What was it for?", "Tip over");
+        await host.ChooseCategoryAsync(rootId, "Tip over");
         await host.SetInputAsync(rootId, "Amount in taka", "10");
         await host.SubmitFormAsync(rootId);
 
@@ -290,7 +290,7 @@ public sealed class UiFlowTests : IDisposable
         var rootId = await host.MountAsync<Routes>();
         await host.WaitForTextAsync(rootId, "Record expense");
 
-        await host.SetInputAsync(rootId, "What was it for?", "Roundtrip bill");
+        await host.ChooseCategoryAsync(rootId, "Roundtrip bill");
         await host.SetInputAsync(rootId, "Amount in taka", "200");
         var submitHandler = await host.FindFormSubmitHandlerAsync(rootId);
 
@@ -357,7 +357,7 @@ public sealed class UiFlowTests : IDisposable
         var rootId = await host.MountAsync<Routes>();
         await host.WaitForTextAsync(rootId, "Record expense");
 
-        await host.SetInputAsync(rootId, "What was it for?", "Once only");
+        await host.ChooseCategoryAsync(rootId, "Once only");
         await host.SetInputAsync(rootId, "Amount in taka", "120");
         var submitHandler = await host.FindFormSubmitHandlerAsync(rootId);
 
@@ -434,7 +434,7 @@ public sealed class UiFlowTests : IDisposable
 
         await host.NavigateAsync(nav, $"http://localhost/groups/{groupId}/edit/{legacyId}");
         await host.WaitForTextAsync(rootId, "Save correction");
-        await host.SetInputAsync(rootId, "What was it for?", "Fixed legacy");
+        await host.ChooseCategoryAsync(rootId, "Fixed legacy");
         await host.SubmitFormAsync(rootId);
 
         Assert.Equal($"http://localhost/groups/{groupId}", nav.Uri);
@@ -588,7 +588,7 @@ public sealed class UiFlowTests : IDisposable
         var rootId = await host.MountAsync<Routes>();
         await host.WaitForTextAsync(rootId, "Record expense");
 
-        await host.SetInputAsync(rootId, "What was it for?", "Retry Bill");
+        await host.ChooseCategoryAsync(rootId, "Retry Bill");
         await host.SetInputAsync(rootId, "Amount in taka", "250");
         await host.SubmitFormAsync(rootId);
 

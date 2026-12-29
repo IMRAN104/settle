@@ -105,9 +105,7 @@ public sealed class RoutesTests : IDisposable
         var rootId = await host.MountAsync<Routes>();
         Assert.Contains("Record expense", await host.WaitForTextAsync(rootId, "Record expense"));
 
-        var labelHandler = await host.FindInputChangeHandlerAsync(rootId, "What was it for?");
-        Assert.NotEqual(0UL, labelHandler);
-        await host.ChangeInputAsync(labelHandler, "Internet bill");
+        await host.ChooseCategoryAsync(rootId, "Internet bill");
 
         var amountHandler = await host.FindInputChangeHandlerAsync(rootId, "Amount in taka");
         Assert.NotEqual(0UL, amountHandler);
@@ -155,9 +153,7 @@ public sealed class RoutesTests : IDisposable
         var rootId = await host.MountAsync<Routes>();
         Assert.Contains("Record expense", await host.WaitForTextAsync(rootId, "Record expense"));
 
-        var labelHandler = await host.FindInputChangeHandlerAsync(rootId, "What was it for?");
-        Assert.NotEqual(0UL, labelHandler);
-        await host.ChangeInputAsync(labelHandler, "Water filter");
+        await host.ChooseCategoryAsync(rootId, "Water filter");
 
         var amountHandler = await host.FindInputChangeHandlerAsync(rootId, "Amount in taka");
         Assert.NotEqual(0UL, amountHandler);
