@@ -39,15 +39,26 @@ public sealed class BillRow
     };
 }
 
+// A group's own category name, saved once and offered again in the picker.
+public sealed class CategoryRow
+{
+    public long Id { get; set; }
+    public int HouseId { get; set; }
+    public required string Name { get; set; }
+}
+
 public sealed class HouseBook(DbContextOptions<HouseBook> options) : DbContext(options)
 {
     public DbSet<House> Houses => Set<House>();
     public DbSet<BillRow> Bills => Set<BillRow>();
+    public DbSet<CategoryRow> Categories => Set<CategoryRow>();
 
     protected override void OnModelCreating(ModelBuilder model)
     {
         model.Entity<BillRow>().HasOne<House>().WithMany().HasForeignKey(b => b.HouseId);
         model.Entity<BillRow>().HasIndex(b => new { b.HouseId, b.ExpenseId, b.Revision }).IsUnique();
+        model.Entity<CategoryRow>().HasOne<House>().WithMany().HasForeignKey(c => c.HouseId);
+        model.Entity<CategoryRow>().HasIndex(c => new { c.HouseId, c.Name }).IsUnique();
     }
 }
 

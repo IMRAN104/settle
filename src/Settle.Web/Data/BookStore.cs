@@ -20,6 +20,19 @@ public sealed class BookStore(IDbContextFactory<HouseBook> factory, ILogger<Book
     private const int SqliteConstraintUnique = 2067;
     private const string Stale = "Someone changed this expense. Reopen it to see the latest version.";
     private const string Busy = "The book is busy. Try saving again.";
+    private const string MissingGroup = "This group no longer exists.";
+
+    // EnsureCreated leaves a database from before categories untouched, so add the table here.
+    // The text matches EF's generated DDL, so new and upgraded books have the same schema.
+    private const string CategoriesSchema = """
+        CREATE TABLE IF NOT EXISTS "Categories" (
+            "Id" INTEGER NOT NULL CONSTRAINT "PK_Categories" PRIMARY KEY AUTOINCREMENT,
+            "HouseId" INTEGER NOT NULL,
+            "Name" TEXT NOT NULL,
+            CONSTRAINT "FK_Categories_Houses_HouseId" FOREIGN KEY ("HouseId") REFERENCES "Houses" ("Id") ON DELETE CASCADE
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS "IX_Categories_HouseId_Name" ON "Categories" ("HouseId", "Name");
+        """;
 
     public async Task Initialize()
     {
@@ -29,12 +42,15 @@ public sealed class BookStore(IDbContextFactory<HouseBook> factory, ILogger<Book
         await using var transaction = connection.BeginTransaction(deferred: false);
         await db.Database.UseTransactionAsync(transaction);
         await db.Database.EnsureCreatedAsync();
-        if (await db.Houses.AnyAsync()) return;
-        var house = Mirpur.House();
-        db.Add(house);
-        await db.SaveChangesAsync();
-        db.AddRange(Mirpur.OpeningEvents().Select(e => BillRow.From(house.Id, e)));
-        await db.SaveChangesAsync();
+        await db.Database.ExecuteSqlRawAsync(CategoriesSchema);
+        if (!await db.Houses.AnyAsync())
+        {
+            var house = Mirpur.House();
+            db.Add(house);
+            await db.SaveChangesAsync();
+            db.AddRange(Mirpur.OpeningEvents().Select(e => BillRow.From(house.Id, e)));
+            await db.SaveChangesAsync();
+        }
         await transaction.CommitAsync();
     }
 
@@ -87,7 +103,7 @@ public sealed class BookStore(IDbContextFactory<HouseBook> factory, ILogger<Book
             await using var transaction = connection.BeginTransaction(deferred: false);
             await db.Database.UseTransactionAsync(transaction);
             var house = await db.Houses.SingleOrDefaultAsync(h => h.Id == id)
-                ?? throw new ArgumentException("This group no longer exists.");
+                ?? throw new ArgumentException(MissingGroup);
             var history = await History(db, id);
             if (history.Count(e => e.Expense.Id == normalized.Expense.Id) != normalized.Revision - 1)
                 throw new EditConflictException(Stale);
@@ -107,6 +123,60 @@ public sealed class BookStore(IDbContextFactory<HouseBook> factory, ILogger<Book
         catch (Exception ex) when (AsBusy(ex) is { } sqlite)
         {
             throw Conflict(ex, sqlite, id, next, "Database busy", Busy);
+        }
+    }
+
+    // Custom names cannot be removed yet and the app has no sign-in, so a group's list is capped
+    // to keep typos and junk from piling up in the picker and the database.
+    public const int MaxCustomCategories = 50;
+
+    public static string TooManyCategories { get; } =
+        $"A group can keep up to {MaxCustomCategories} categories of its own.";
+
+    // A group's saved category names, oldest first.
+    public async Task<List<string>> Categories(int id)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        return await db.Categories.AsNoTracking().Where(c => c.HouseId == id).OrderBy(c => c.Id)
+            .Select(c => c.Name).ToListAsync();
+    }
+
+    // Saves a custom category for the group and returns the stored name. A name the group
+    // already has, in any letter case, is returned instead of saving a near duplicate.
+    public async Task<string> AddCategory(int id, string name)
+    {
+        var normalized = CategoryCatalog.Normalize(name);
+        // A name of only joiners (U+200C, U+200D) would show as a blank row and match empty searches.
+        if (CategoryCatalog.SearchKey(normalized).Length == 0)
+            throw new ArgumentException("Give the new category a name.");
+        if (normalized.Length > Ledger.MaxLabelLength)
+            throw new ArgumentException($"Keep the category name within {Ledger.MaxLabelLength} characters.");
+        if (normalized.StartsWith(CategoryCatalog.Prefix, StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException($"A category name cannot start with \"{CategoryCatalog.Prefix}\".");
+        await using var db = await factory.CreateDbContextAsync();
+        await db.Database.OpenConnectionAsync();
+        try
+        {
+            var connection = (SqliteConnection)db.Database.GetDbConnection();
+            await using var transaction = connection.BeginTransaction(deferred: false);
+            await db.Database.UseTransactionAsync(transaction);
+            if (!await db.Houses.AnyAsync(h => h.Id == id))
+                throw new ArgumentException(MissingGroup);
+            var names = await db.Categories.Where(c => c.HouseId == id).OrderBy(c => c.Id).Select(c => c.Name).ToListAsync();
+            if (names.Find(n => CategoryCatalog.SameName(n, normalized)) is { } existing)
+                return existing;
+            if (names.Count >= MaxCustomCategories)
+                throw new ArgumentException(TooManyCategories);
+            db.Add(new CategoryRow { HouseId = id, Name = normalized });
+            await db.SaveChangesAsync();
+            await transaction.CommitAsync();
+            return normalized;
+        }
+        catch (Exception ex) when (AsBusy(ex) is { } sqlite)
+        {
+            logger.LogWarning(ex, "Database busy adding a category to group {GroupId} (SQLite {ErrorCode}).",
+                id, sqlite.SqliteErrorCode);
+            throw new EditConflictException(Busy, ex);
         }
     }
 

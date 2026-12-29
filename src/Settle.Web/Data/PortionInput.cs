@@ -1,5 +1,6 @@
 using System.Globalization;
 using Settle.Domain;
+using Settle.Web.Localization;
 
 namespace Settle.Web.Data;
 
@@ -10,6 +11,7 @@ public static class PortionInput
         ArgumentNullException.ThrowIfNull(text);
         if (mode == SplitMode.Equal)
             return 1;
+        text = Digits.ToAscii(text);
         return mode switch
         {
             SplitMode.Shares => long.TryParse(text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n > 0
