@@ -8,18 +8,25 @@
                 <FocusOnNavigate RouteData="route" Selector="h1" />
             </ChildContent>
             <ErrorContent>
-                <section class="error-panel" role="alert">
-                    <h1>Something went wrong</h1>
-                    <p>This page could not be displayed. Return to the group list or try again.</p>
-                    <div class="actions">
-                        <a class="button" href="/">Open group books</a>
-                        <button type="button" @onclick="Recover">Try again</button>
-                    </div>
-                </section>
+                <div class="page">
+                    <section class="error-panel" role="alert">
+                        <h1>@L["Error.Title"]</h1>
+                        <p>@L["Error.Body"]</p>
+                        <div class="actions">
+                            <a class="btn btn-primary" href="/">@L["Error.OpenBooks"]</a>
+                            <button class="btn btn-secondary" type="button" @onclick="Recover">@L["Error.TryAgain"]</button>
+                        </div>
+                    </section>
+                </div>
             </ErrorContent>
         </ErrorBoundary>
     </Found>
-    <NotFound><h1>Page missing</h1><a href="/">Open group books</a></NotFound>
+    <NotFound>
+        <div class="page">
+            <a class="back" href="/">@L["Error.OpenBooks"]</a>
+            <h1>@L["NotFound.Title"]</h1>
+        </div>
+    </NotFound>
 </Router>
 
 @code {

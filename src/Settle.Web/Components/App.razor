@@ -1,15 +1,15 @@
+@using System.Globalization
+@using Settle.Web.Components.Brand
 <!DOCTYPE html>
-<html lang="en">
+<html lang="@CultureInfo.CurrentUICulture.Name">
 <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <base href="/" />
-    <link rel="stylesheet" href="book.css" />
+    <SiteHead />
     <HeadOutlet @rendermode="InteractiveServer" />
 </head>
 <body>
-    <header><nav><a class="brand" href="/">Settle</a><a href="/">Group books</a></nav></header>
-    <main><Routes @rendermode="InteractiveServer" /></main>
+    <SiteHeader LanguageRenderMode="InteractiveServer" />
+    <main id="main" class="container site-main" tabindex="-1"><Routes @rendermode="InteractiveServer" /></main>
+    <SiteFooter />
     <script src="_framework/blazor.web.js"></script>
 </body>
 </html>
