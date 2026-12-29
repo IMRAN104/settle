@@ -1,0 +1,39 @@
+@* Static markup outside the interactive router; site.js wires the theme and menu buttons, and
+   makes the skip link focus main without navigating (the <base href> would send it to /#main). *@
+<a class="skip-link" href="#main" data-skip-link>@L["Nav.Skip"]</a>
+<header class="site-header">
+    <div class="container header-inner">
+        <div class="brand-lockup">
+            <a class="brand" href="@Portfolio.Url" aria-label="@L["Nav.Portfolio"]">
+                <BrandMark Size="28" />
+                <span class="brand-name">@Portfolio.Author</span>
+            </a>
+            <span class="brand-divider" aria-hidden="true"></span>
+            <a class="product-name" href="/">@Portfolio.Product</a>
+        </div>
+        <nav class="primary-nav" id="primary-nav" aria-label="@L["Nav.Projects"]">
+            <ul>
+                @foreach (var project in Portfolio.Projects)
+                {
+                    <li><a href="@project.Url" aria-current="@(project.IsCurrent ? "page" : null)">@project.Name</a></li>
+                }
+            </ul>
+        </nav>
+        <div class="header-actions">
+            <LanguageSwitcher @rendermode="LanguageRenderMode" />
+            <ThemeToggle />
+            <button type="button" class="icon-button menu-toggle" data-menu-toggle aria-controls="primary-nav"
+                    aria-expanded="false" aria-label="@L["Nav.Menu"]" title="@L["Nav.Menu"]">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"
+                     stroke-linecap="round" aria-hidden="true" focusable="false">
+                    <path d="M4 6H20M4 12H20M4 18H20" />
+                </svg>
+            </button>
+        </div>
+    </div>
+</header>
+
+@code {
+    // The app passes InteractiveServer so the switcher keeps its return path current; tests render it statically.
+    [Parameter] public IComponentRenderMode? LanguageRenderMode { get; set; }
+}

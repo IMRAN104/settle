@@ -1,0 +1,28 @@
+<footer class="site-footer">
+    <div class="container footer-inner">
+        <div class="footer-top">
+            <a class="footer-brand" href="@Portfolio.Url">
+                <BrandMark Size="24" />
+                <span class="footer-identity">
+                    <strong>@Portfolio.Author</strong>
+                    <span>@L["Footer.Descriptor"]</span>
+                </span>
+            </a>
+            <nav class="footer-links" aria-label="@L["Footer.Links"]">
+                <ul>
+                    <li><a href="@Portfolio.Url">@L["Footer.Portfolio"]</a></li>
+                    @foreach (var project in Portfolio.Projects)
+                    {
+                        <li><a href="@project.Url">@project.Name</a></li>
+                    }
+                    <li><a href="@Portfolio.GitHub">@L["Footer.GitHub"]</a></li>
+                    <li><a href="@Portfolio.Source">@L["Footer.Source"]</a></li>
+                </ul>
+            </nav>
+        </div>
+        <div class="footer-bottom">
+            <small>@L["Footer.Copyright", L.Number(DateTime.UtcNow.Year), Portfolio.Author]</small>
+            <small>@Portfolio.Product</small>
+        </div>
+    </div>
+</footer>
