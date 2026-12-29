@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="App.Name" xml:space="preserve"><value>Settle</value></data>
+  <data name="PageTitle" xml:space="preserve"><value>{0} | Settle</value></data>
+  <data name="Books.Title" xml:space="preserve"><value>হিসাবের খাতা</value></data>
+  <data name="Nav.Language" xml:space="preserve"><value>ভাষা</value></data>
+  <data name="Common.Loading" xml:space="preserve"><value>লোড হচ্ছে...</value></data>
+  <data name="Common.Taka" xml:space="preserve"><value>টাকা</value></data>
+  <data name="Common.Expense" xml:space="preserve"><value>খরচ</value></data>
+  <data name="Common.PaidBy" xml:space="preserve"><value>কে দিয়েছে</value></data>
+  <data name="Common.Revision" xml:space="preserve"><value>রিভিশন {0}</value></data>
+  <data name="Common.RevisionHeader" xml:space="preserve"><value>রিভিশন</value></data>
+  <data name="Common.AddExpense" xml:space="preserve"><value>খরচ লিখুন</value></data>
+  <data name="Common.SaveFailed" xml:space="preserve"><value>এখন সেভ করা গেল না। আবার চেষ্টা করুন।</value></data>
+  <data name="Amount.Taka" xml:space="preserve"><value>{0} টাকা</value></data>
+  <data name="Format.Amount" xml:space="preserve"><value>#,##0.00</value></data>
+  <data name="Format.DateTime" xml:space="preserve"><value>d MMMM yyyy, tt h:mm</value></data>
+  <data name="Format.TimeZone" xml:space="preserve"><value>Asia/Dhaka</value></data>
+  <data name="DayPeriod.Dawn" xml:space="preserve"><value>ভোর</value></data>
+  <data name="DayPeriod.Morning" xml:space="preserve"><value>সকাল</value></data>
+  <data name="DayPeriod.Noon" xml:space="preserve"><value>দুপুর</value></data>
+  <data name="DayPeriod.Afternoon" xml:space="preserve"><value>বিকাল</value></data>
+  <data name="DayPeriod.Evening" xml:space="preserve"><value>সন্ধ্যা</value></data>
+  <data name="DayPeriod.Night" xml:space="preserve"><value>রাত</value></data>
+  <data name="Error.Title" xml:space="preserve"><value>কিছু একটা গোলমাল হয়েছে</value></data>
+  <data name="Error.Body" xml:space="preserve"><value>পেজটা দেখানো গেল না। খাতার তালিকায় ফিরে যান, নয়তো আবার চেষ্টা করুন।</value></data>
+  <data name="Error.OpenBooks" xml:space="preserve"><value>খাতার তালিকায় যান</value></data>
+  <data name="Error.TryAgain" xml:space="preserve"><value>আবার চেষ্টা করুন</value></data>
+  <data name="NotFound.Title" xml:space="preserve"><value>পেজটা পাওয়া যায়নি</value></data>
+  <data name="Nav.Skip" xml:space="preserve"><value>মূল অংশে যান</value></data>
+  <data name="Nav.Portfolio" xml:space="preserve"><value>Imran Emon-এর পোর্টফোলিও</value></data>
+  <data name="Nav.Projects" xml:space="preserve"><value>প্রজেক্ট</value></data>
+  <data name="Nav.Menu" xml:space="preserve"><value>প্রজেক্টের মেনু</value></data>
+  <data name="Theme.Dark" xml:space="preserve"><value>ডার্ক থিম</value></data>
+  <data name="Theme.Title" xml:space="preserve"><value>লাইট আর ডার্ক থিম বদলান</value></data>
+  <data name="Footer.Descriptor" xml:space="preserve"><value>সিনিয়র .NET ইঞ্জিনিয়ার</value></data>
+  <data name="Footer.Links" xml:space="preserve"><value>পোর্টফোলিও আর প্রজেক্ট</value></data>
+  <data name="Footer.Portfolio" xml:space="preserve"><value>পোর্টফোলিও</value></data>
+  <data name="Footer.GitHub" xml:space="preserve"><value>GitHub</value></data>
+  <data name="Footer.Source" xml:space="preserve"><value>Settle-এর সোর্স কোড</value></data>
+  <data name="Footer.Copyright" xml:space="preserve"><value>© {0} {1}</value></data>
+  <data name="Balance.Receives" xml:space="preserve"><value>পাওনা</value></data>
+  <data name="Balance.Owes" xml:space="preserve"><value>দেনা</value></data>
+  <data name="Balance.Settled" xml:space="preserve"><value>হিসাব মিটেছে</value></data>
+  <data name="Home.Empty" xml:space="preserve"><value>এখনো কোনো খাতা খোলা হয়নি।</value></data>
+  <data name="Group.Members" xml:space="preserve"><value>মেম্বার</value></data>
+  <data name="Explain.NoEntries" xml:space="preserve"><value>এখনো কোনো হিসাব লেখা হয়নি।</value></data>
+  <data name="Home.Start" xml:space="preserve"><value>নতুন খাতা খুলুন</value></data>
+  <data name="Home.GroupName" xml:space="preserve"><value>মেস বা গ্রুপের নাম</value></data>
+  <data name="Home.Members" xml:space="preserve"><value>মেম্বারদের নাম, কমা দিয়ে আলাদা করে</value></data>
+  <data name="Home.Create" xml:space="preserve"><value>খাতা খুলুন</value></data>
+  <data name="Group.Title" xml:space="preserve"><value>গ্রুপ</value></data>
+  <data name="Group.Unavailable" xml:space="preserve"><value>খাতাটা পাওয়া যাচ্ছে না</value></data>
+  <data name="Group.Expenses" xml:space="preserve"><value>খরচের হিসাব</value></data>
+  <data name="Group.NoExpenses" xml:space="preserve"><value>এখনো কোনো খরচ লেখা হয়নি।</value></data>
+  <data name="Group.Split" xml:space="preserve"><value>ভাগ</value></data>
+  <data name="Group.Balances" xml:space="preserve"><value>কার কত পাওনা-দেনা</value></data>
+  <data name="Group.BalancesHint" xml:space="preserve"><value>প্লাস মানে টাকা পাবে, মাইনাস মানে টাকা দেবে।</value></data>
+  <data name="Group.Member" xml:space="preserve"><value>মেম্বার</value></data>
+  <data name="Group.SettleUp" xml:space="preserve"><value>হিসাব মেটানো</value></data>
+  <data name="Group.PlanExact" xml:space="preserve"><value>সবচেয়ে কম লেনদেনে হিসাব মিটবে।</value></data>
+  <data name="Group.PlanGreedy" xml:space="preserve"><value>বড় পাওনা-দেনাগুলো আগে মেলানো হয়েছে।</value></data>
+  <data name="Group.Settled" xml:space="preserve"><value>সবার হিসাব মিটে গেছে।</value></data>
+  <data name="Group.From" xml:space="preserve"><value>কে দেবে</value></data>
+  <data name="Group.To" xml:space="preserve"><value>কাকে দেবে</value></data>
+  <data name="Explain.Title" xml:space="preserve"><value>পাওনা-দেনার হিসাব</value></data>
+  <data name="Explain.Unavailable" xml:space="preserve"><value>মেম্বারকে পাওয়া যাচ্ছে না</value></data>
+  <data name="Explain.Heading" xml:space="preserve"><value>{0}-এর হিসাব</value></data>
+  <data name="Explain.Entries" xml:space="preserve"><value>খাতার লেনদেন</value></data>
+  <data name="Explain.Hint" xml:space="preserve"><value>প্রতিটা লেনদেন হিসাবে যোগ হয়। কোনো খরচ ঠিক করলে আগের বারের সাথে যতটুকু তফাত, শুধু সেটুকুই লেখা হয়।</value></data>
+  <data name="Explain.Recorded" xml:space="preserve"><value>কবে লেখা</value></data>
+  <data name="Explain.Change" xml:space="preserve"><value>কত বাড়ল-কমল (টাকা)</value></data>
+  <data name="Edit.Correct" xml:space="preserve"><value>খরচ ঠিক করুন</value></data>
+  <data name="Edit.Unavailable" xml:space="preserve"><value>খরচটা পাওয়া যাচ্ছে না</value></data>
+  <data name="Edit.RevisionNote" xml:space="preserve"><value>সেভ করলে খাতায় রিভিশন {0} হিসেবে উঠবে।</value></data>
+  <data name="Edit.Amount" xml:space="preserve"><value>কত টাকা</value></data>
+  <data name="Edit.SplitBy" xml:space="preserve"><value>কিভাবে ভাগ হবে</value></data>
+  <data name="Edit.People" xml:space="preserve"><value>কে কে ভাগে আছে</value></data>
+  <data name="Edit.Record" xml:space="preserve"><value>খরচ লিখে রাখুন</value></data>
+  <data name="Edit.SaveCorrection" xml:space="preserve"><value>ঠিক করে সেভ করুন</value></data>
+  <data name="Edit.OutOfRange" xml:space="preserve"><value>এই খরচ লিখলে খাতার টাকার অঙ্ক সীমার বাইরে চলে যাবে।</value></data>
+  <data name="Edit.Category" xml:space="preserve"><value>খরচের ধরন</value></data>
+  <data name="Edit.Saving" xml:space="preserve"><value>সেভ হচ্ছে…</value></data>
+  <data name="Picker.Toggle" xml:space="preserve"><value>সব ধরন দেখুন</value></data>
+  <data name="Picker.Other" xml:space="preserve"><value>+ নতুন ধরন যোগ করুন</value></data>
+  <data name="Picker.NoMatches" xml:space="preserve"><value>মেলেনি</value></data>
+  <data name="Picker.CustomName" xml:space="preserve"><value>নতুন খরচের ধরন</value></data>
+  <data name="Picker.Add" xml:space="preserve"><value>যোগ করুন</value></data>
+  <data name="Picker.Cancel" xml:space="preserve"><value>বাদ দিন</value></data>
+  <data name="Picker.Placeholder" xml:space="preserve"><value>খুঁজুন বা বেছে নিন</value></data>
+  <data name="Picker.Unresolved" xml:space="preserve"><value>তালিকা থেকে একটি খরচের ধরন বেছে নিন, অথবা নতুন ধরন যোগ করুন।</value></data>
+  <data name="Picker.PendingAdd" xml:space="preserve"><value>সেভ করার আগে নতুন ধরনটি যোগ করুন, অথবা বাদ দিন।</value></data>
+  <data name="Category.bazar" xml:space="preserve"><value>বাজার</value></data>
+  <data name="Category.rice" xml:space="preserve"><value>চাল</value></data>
+  <data name="Category.gas" xml:space="preserve"><value>গ্যাস</value></data>
+  <data name="Category.electricity" xml:space="preserve"><value>বিদ্যুৎ বিল</value></data>
+  <data name="Category.water" xml:space="preserve"><value>পানি</value></data>
+  <data name="Category.internet" xml:space="preserve"><value>ইন্টারনেট</value></data>
+  <data name="Category.rent" xml:space="preserve"><value>বাসা ভাড়া</value></data>
+  <data name="Category.maid" xml:space="preserve"><value>বুয়া</value></data>
+  <data name="Category.transport" xml:space="preserve"><value>যাতায়াত</value></data>
+  <data name="Category.repairs" xml:space="preserve"><value>মেরামত</value></data>
+  <data name="Category.misc" xml:space="preserve"><value>অন্যান্য</value></data>
+  <data name="SplitMode.Equal" xml:space="preserve"><value>সমান ভাগ</value></data>
+  <data name="SplitMode.Shares" xml:space="preserve"><value>ভাগ ধরে</value></data>
+  <data name="SplitMode.Exact" xml:space="preserve"><value>যার যত টাকা</value></data>
+  <data name="SplitMode.Percent" xml:space="preserve"><value>পার্সেন্ট ধরে</value></data>
+  <data name="Unit.Shares" xml:space="preserve"><value>ভাগ</value></data>
+  <data name="Unit.Exact" xml:space="preserve"><value>টাকা</value></data>
+  <data name="Unit.Percent" xml:space="preserve"><value>পার্সেন্ট</value></data>
+  <data name="Enter a positive amount with up to two decimal places." xml:space="preserve"><value>ঠিকমতো টাকার অঙ্ক লিখুন, দশমিকের পরে দুই ঘরের বেশি না।</value></data>
+  <data name="The amount is too large." xml:space="preserve"><value>টাকার অঙ্কটা অনেক বড়।</value></data>
+  <data name="Enter an amount and choose at least one person." xml:space="preserve"><value>টাকার অঙ্ক লিখুন, আর অন্তত একজনকে ভাগে রাখুন।</value></data>
+  <data name="Check the split mode, people and amounts." xml:space="preserve"><value>ভাগের ধরন, কে কে আছে আর টাকার অঙ্ক আরেকবার দেখুন।</value></data>
+  <data name="Give everyone sharing the expense a portion above zero, or leave them out." xml:space="preserve"><value>ভাগে যারা আছে সবার ভাগ শূন্যের বেশি দিন, নয়তো তাকে বাদ দিন।</value></data>
+  <data name="The split must account for the full amount." xml:space="preserve"><value>সবার ভাগ যোগ করলে পুরো টাকাটা হতে হবে।</value></data>
+  <data name="Percentages must add up to 100.00." xml:space="preserve"><value>সবার পার্সেন্ট যোগ করলে ১০০ হতে হবে।</value></data>
+  <data name="Choose group members and give the expense a name." xml:space="preserve"><value>খরচের একটা নাম দিন, আর কে কে ভাগে আছে বেছে নিন।</value></data>
+  <data name="This expense has a missing or repeated revision." xml:space="preserve"><value>এই খরচের রিভিশনে গরমিল আছে।</value></data>
+  <data name="Each share count must be a positive whole number." xml:space="preserve"><value>ভাগের সংখ্যা ১, ২, ৩ এর মতো পূর্ণ সংখ্যা হতে হবে।</value></data>
+  <data name="Give the group a name and enter at least two different member names." xml:space="preserve"><value>খাতার একটা নাম দিন, আর অন্তত দুইজন আলাদা মেম্বারের নাম লিখুন।</value></data>
+  <data name="Keep the group name within 200 characters." xml:space="preserve"><value>খাতার নাম ২০০ অক্ষরের মধ্যে রাখুন।</value></data>
+  <data name="A group can have at most 100 members." xml:space="preserve"><value>এক খাতায় ১০০ জনের বেশি মেম্বার রাখা যায় না।</value></data>
+  <data name="Keep each member name within 100 characters." xml:space="preserve"><value>প্রত্যেকের নাম ১০০ অক্ষরের মধ্যে রাখুন।</value></data>
+  <data name="This group no longer exists." xml:space="preserve"><value>এই খাতাটা আর নেই।</value></data>
+  <data name="Someone changed this expense. Reopen it to see the latest version." xml:space="preserve"><value>এর মধ্যে কেউ খরচটা বদলে ফেলেছে। আবার খুলে নতুনটা দেখে নিন।</value></data>
+  <data name="The book is busy. Try saving again." xml:space="preserve"><value>খাতায় এখন অন্য কেউ লিখছে। আবার সেভ করুন।</value></data>
+  <data name="Give the new category a name." xml:space="preserve"><value>নতুন খরচের ধরনের একটা নাম দিন।</value></data>
+  <data name="Keep the category name within 200 characters." xml:space="preserve"><value>খরচের ধরনের নাম ২০০ অক্ষরের মধ্যে রাখুন।</value></data>
+  <data name="A group can keep up to 50 categories of its own." xml:space="preserve"><value>একটি খাতায় নিজের খরচের ধরন ৫০টির বেশি রাখা যাবে না।</value></data>
+  <data name="A category name cannot start with &quot;category:&quot;." xml:space="preserve"><value>খরচের ধরনের নাম &quot;category:&quot; দিয়ে শুরু করা যাবে না।</value></data>
+</root>

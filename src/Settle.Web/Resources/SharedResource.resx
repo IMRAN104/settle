@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="App.Name" xml:space="preserve"><value>Settle</value></data>
+  <data name="PageTitle" xml:space="preserve"><value>{0} | Settle</value></data>
+  <data name="Books.Title" xml:space="preserve"><value>Group books</value></data>
+  <data name="Nav.Language" xml:space="preserve"><value>Language</value></data>
+  <data name="Common.Loading" xml:space="preserve"><value>Loading...</value></data>
+  <data name="Common.Taka" xml:space="preserve"><value>Taka</value></data>
+  <data name="Common.Expense" xml:space="preserve"><value>Expense</value></data>
+  <data name="Common.PaidBy" xml:space="preserve"><value>Paid by</value></data>
+  <data name="Common.Revision" xml:space="preserve"><value>Revision {0}</value></data>
+  <data name="Common.RevisionHeader" xml:space="preserve"><value>Revision</value></data>
+  <data name="Common.AddExpense" xml:space="preserve"><value>Add expense</value></data>
+  <data name="Common.SaveFailed" xml:space="preserve"><value>Could not save right now. Try again.</value></data>
+  <data name="Amount.Taka" xml:space="preserve"><value>Tk {0}</value></data>
+  <data name="Format.Amount" xml:space="preserve"><value>0.00</value></data>
+  <data name="Format.DateTime" xml:space="preserve"><value>yyyy-MM-dd HH:mm</value></data>
+  <data name="Format.TimeZone" xml:space="preserve"><value>UTC</value></data>
+  <data name="DayPeriod.Dawn" xml:space="preserve"><value>dawn</value></data>
+  <data name="DayPeriod.Morning" xml:space="preserve"><value>morning</value></data>
+  <data name="DayPeriod.Noon" xml:space="preserve"><value>noon</value></data>
+  <data name="DayPeriod.Afternoon" xml:space="preserve"><value>afternoon</value></data>
+  <data name="DayPeriod.Evening" xml:space="preserve"><value>evening</value></data>
+  <data name="DayPeriod.Night" xml:space="preserve"><value>night</value></data>
+  <data name="Error.Title" xml:space="preserve"><value>Something went wrong</value></data>
+  <data name="Error.Body" xml:space="preserve"><value>This page could not be displayed. Return to the group list or try again.</value></data>
+  <data name="Error.OpenBooks" xml:space="preserve"><value>Open group books</value></data>
+  <data name="Error.TryAgain" xml:space="preserve"><value>Try again</value></data>
+  <data name="NotFound.Title" xml:space="preserve"><value>Page missing</value></data>
+  <data name="Nav.Skip" xml:space="preserve"><value>Skip to content</value></data>
+  <data name="Nav.Portfolio" xml:space="preserve"><value>Imran Emon portfolio</value></data>
+  <data name="Nav.Projects" xml:space="preserve"><value>Projects</value></data>
+  <data name="Nav.Menu" xml:space="preserve"><value>Projects menu</value></data>
+  <data name="Theme.Dark" xml:space="preserve"><value>Dark theme</value></data>
+  <data name="Theme.Title" xml:space="preserve"><value>Switch between light and dark theme</value></data>
+  <data name="Footer.Descriptor" xml:space="preserve"><value>Senior .NET Engineer</value></data>
+  <data name="Footer.Links" xml:space="preserve"><value>Portfolio and projects</value></data>
+  <data name="Footer.Portfolio" xml:space="preserve"><value>Portfolio</value></data>
+  <data name="Footer.GitHub" xml:space="preserve"><value>GitHub</value></data>
+  <data name="Footer.Source" xml:space="preserve"><value>Settle source code</value></data>
+  <data name="Footer.Copyright" xml:space="preserve"><value>© {0} {1}</value></data>
+  <data name="Balance.Receives" xml:space="preserve"><value>Receives</value></data>
+  <data name="Balance.Owes" xml:space="preserve"><value>Owes</value></data>
+  <data name="Balance.Settled" xml:space="preserve"><value>Settled</value></data>
+  <data name="Home.Empty" xml:space="preserve"><value>No group books yet.</value></data>
+  <data name="Group.Members" xml:space="preserve"><value>Members</value></data>
+  <data name="Explain.NoEntries" xml:space="preserve"><value>No entries yet.</value></data>
+  <data name="Home.Start" xml:space="preserve"><value>Start a group</value></data>
+  <data name="Home.GroupName" xml:space="preserve"><value>Group name</value></data>
+  <data name="Home.Members" xml:space="preserve"><value>Members, separated by commas</value></data>
+  <data name="Home.Create" xml:space="preserve"><value>Create group</value></data>
+  <data name="Group.Title" xml:space="preserve"><value>Group</value></data>
+  <data name="Group.Unavailable" xml:space="preserve"><value>Group unavailable</value></data>
+  <data name="Group.Expenses" xml:space="preserve"><value>Expenses</value></data>
+  <data name="Group.NoExpenses" xml:space="preserve"><value>No expenses recorded yet.</value></data>
+  <data name="Group.Split" xml:space="preserve"><value>Split</value></data>
+  <data name="Group.Balances" xml:space="preserve"><value>Member balances</value></data>
+  <data name="Group.BalancesHint" xml:space="preserve"><value>Positive balances are owed money.</value></data>
+  <data name="Group.Member" xml:space="preserve"><value>Member</value></data>
+  <data name="Group.SettleUp" xml:space="preserve"><value>Settle up</value></data>
+  <data name="Group.PlanExact" xml:space="preserve"><value>Fewest transfers for this group.</value></data>
+  <data name="Group.PlanGreedy" xml:space="preserve"><value>Largest balances matched first.</value></data>
+  <data name="Group.Settled" xml:space="preserve"><value>Everyone is settled.</value></data>
+  <data name="Group.From" xml:space="preserve"><value>From</value></data>
+  <data name="Group.To" xml:space="preserve"><value>To</value></data>
+  <data name="Explain.Title" xml:space="preserve"><value>Balance history</value></data>
+  <data name="Explain.Unavailable" xml:space="preserve"><value>Member unavailable</value></data>
+  <data name="Explain.Heading" xml:space="preserve"><value>{0}'s balance</value></data>
+  <data name="Explain.Entries" xml:space="preserve"><value>Ledger entries</value></data>
+  <data name="Explain.Hint" xml:space="preserve"><value>Each change adds to the balance. A correction posts the difference from the previous revision.</value></data>
+  <data name="Explain.Recorded" xml:space="preserve"><value>Recorded (UTC)</value></data>
+  <data name="Explain.Change" xml:space="preserve"><value>Change in Tk</value></data>
+  <data name="Edit.Correct" xml:space="preserve"><value>Correct expense</value></data>
+  <data name="Edit.Unavailable" xml:space="preserve"><value>Expense unavailable</value></data>
+  <data name="Edit.RevisionNote" xml:space="preserve"><value>Saving adds revision {0} to the ledger.</value></data>
+  <data name="Edit.Amount" xml:space="preserve"><value>Amount in taka</value></data>
+  <data name="Edit.SplitBy" xml:space="preserve"><value>Split by</value></data>
+  <data name="Edit.People" xml:space="preserve"><value>People sharing this expense</value></data>
+  <data name="Edit.Record" xml:space="preserve"><value>Record expense</value></data>
+  <data name="Edit.SaveCorrection" xml:space="preserve"><value>Save correction</value></data>
+  <data name="Edit.OutOfRange" xml:space="preserve"><value>This entry would take a ledger amount outside the supported range.</value></data>
+  <data name="Edit.Category" xml:space="preserve"><value>Category</value></data>
+  <data name="Edit.Saving" xml:space="preserve"><value>Saving…</value></data>
+  <data name="Picker.Toggle" xml:space="preserve"><value>Show categories</value></data>
+  <data name="Picker.Other" xml:space="preserve"><value>+ Add a new category</value></data>
+  <data name="Picker.NoMatches" xml:space="preserve"><value>No matches</value></data>
+  <data name="Picker.CustomName" xml:space="preserve"><value>New category name</value></data>
+  <data name="Picker.Add" xml:space="preserve"><value>Add</value></data>
+  <data name="Picker.Cancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="Picker.Placeholder" xml:space="preserve"><value>Search or pick</value></data>
+  <data name="Picker.Unresolved" xml:space="preserve"><value>Pick a category from the list, or add a new one.</value></data>
+  <data name="Picker.PendingAdd" xml:space="preserve"><value>Add the new category, or cancel it, before saving.</value></data>
+  <data name="Category.bazar" xml:space="preserve"><value>Bazar (groceries)</value></data>
+  <data name="Category.rice" xml:space="preserve"><value>Rice</value></data>
+  <data name="Category.gas" xml:space="preserve"><value>Gas</value></data>
+  <data name="Category.electricity" xml:space="preserve"><value>Electricity bill</value></data>
+  <data name="Category.water" xml:space="preserve"><value>Water</value></data>
+  <data name="Category.internet" xml:space="preserve"><value>Internet</value></data>
+  <data name="Category.rent" xml:space="preserve"><value>House rent</value></data>
+  <data name="Category.maid" xml:space="preserve"><value>Maid (bua)</value></data>
+  <data name="Category.transport" xml:space="preserve"><value>Transport</value></data>
+  <data name="Category.repairs" xml:space="preserve"><value>Repairs</value></data>
+  <data name="Category.misc" xml:space="preserve"><value>Miscellaneous</value></data>
+  <data name="SplitMode.Equal" xml:space="preserve"><value>Equal</value></data>
+  <data name="SplitMode.Shares" xml:space="preserve"><value>Shares</value></data>
+  <data name="SplitMode.Exact" xml:space="preserve"><value>Exact</value></data>
+  <data name="SplitMode.Percent" xml:space="preserve"><value>Percent</value></data>
+  <data name="Unit.Shares" xml:space="preserve"><value>Shares</value></data>
+  <data name="Unit.Exact" xml:space="preserve"><value>Taka</value></data>
+  <data name="Unit.Percent" xml:space="preserve"><value>Percent</value></data>
+  <data name="Enter a positive amount with up to two decimal places." xml:space="preserve"><value>Enter a positive amount with up to two decimal places.</value></data>
+  <data name="The amount is too large." xml:space="preserve"><value>The amount is too large.</value></data>
+  <data name="Enter an amount and choose at least one person." xml:space="preserve"><value>Enter an amount and choose at least one person.</value></data>
+  <data name="Check the split mode, people and amounts." xml:space="preserve"><value>Check the split mode, people and amounts.</value></data>
+  <data name="Give everyone sharing the expense a portion above zero, or leave them out." xml:space="preserve"><value>Give everyone sharing the expense a portion above zero, or leave them out.</value></data>
+  <data name="The split must account for the full amount." xml:space="preserve"><value>The split must account for the full amount.</value></data>
+  <data name="Percentages must add up to 100.00." xml:space="preserve"><value>Percentages must add up to 100.00.</value></data>
+  <data name="Choose group members and give the expense a name." xml:space="preserve"><value>Choose group members and give the expense a name.</value></data>
+  <data name="This expense has a missing or repeated revision." xml:space="preserve"><value>This expense has a missing or repeated revision.</value></data>
+  <data name="Each share count must be a positive whole number." xml:space="preserve"><value>Each share count must be a positive whole number.</value></data>
+  <data name="Give the group a name and enter at least two different member names." xml:space="preserve"><value>Give the group a name and enter at least two different member names.</value></data>
+  <data name="Keep the group name within 200 characters." xml:space="preserve"><value>Keep the group name within 200 characters.</value></data>
+  <data name="A group can have at most 100 members." xml:space="preserve"><value>A group can have at most 100 members.</value></data>
+  <data name="Keep each member name within 100 characters." xml:space="preserve"><value>Keep each member name within 100 characters.</value></data>
+  <data name="This group no longer exists." xml:space="preserve"><value>This group no longer exists.</value></data>
+  <data name="Someone changed this expense. Reopen it to see the latest version." xml:space="preserve"><value>Someone changed this expense. Reopen it to see the latest version.</value></data>
+  <data name="The book is busy. Try saving again." xml:space="preserve"><value>The book is busy. Try saving again.</value></data>
+  <data name="Give the new category a name." xml:space="preserve"><value>Give the new category a name.</value></data>
+  <data name="Keep the category name within 200 characters." xml:space="preserve"><value>Keep the category name within 200 characters.</value></data>
+  <data name="A group can keep up to 50 categories of its own." xml:space="preserve"><value>A group can keep up to 50 categories of its own.</value></data>
+  <data name="A category name cannot start with &quot;category:&quot;." xml:space="preserve"><value>A category name cannot start with &quot;category:&quot;.</value></data>
+</root>
